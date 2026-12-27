@@ -2,7 +2,7 @@
 
 # HANTER for Android
 
-HANTER(한털)는 Android용 SSH/SFTP 터미널 워크스페이스입니다. 이 저장소에는 버전 **1.1.31** (`versionCode 37`) 소스가 포함되어 있습니다.
+HANTER(한털)는 **Tailscale 연결**과 **tmux 환경**에서만 사용하도록 설계된 Android용 SSH/SFTP 터미널 워크스페이스입니다. 이 저장소에는 버전 **1.1.31** (`versionCode 37`) 소스가 포함되어 있습니다.
 
 ## 주요 기능
 
