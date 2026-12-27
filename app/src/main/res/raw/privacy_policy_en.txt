@@ -1,0 +1,42 @@
+HANTER Privacy Policy
+Effective date: December 21, 2026
+
+HANTER is a local Android app that connects to SSH/SFTP servers configured directly by the user. The developer does not operate user accounts, cloud sync servers, advertising, analytics, or crash-reporting services, and does not collect or transmit user data to the developer. The app contains no analytics, ads, or Crashlytics SDKs.
+
+1. Information Stored on Device
+- SSH/SFTP host address, port, username, and password
+- User-created snippets and startup commands
+- Terminal font size, background WakeLock timeout option (1-hour default or Unlimited), and app language preference (Korean/English)
+- SSH host key fingerprints for TOFU verification
+- Temporary cache files for image/video previews (deleted immediately when the viewer is closed)
+
+Passwords are encrypted using an AES-256-GCM key in Android Keystore and stored in app-private storage. If Android Keystore fails to encrypt a password, only that host's password is stored blank and all other saved hosts' passwords remain intact. Android app backup is disabled. This information stays on your device and is never sent to the developer.
+
+2. Information Sent to User-Specified Servers
+Terminal input, terminal output, files viewed or downloaded via SFTP, and files selected for upload are transmitted only to the remote servers you register. Password authentication is used strictly inside the SSH/SFTP session. The developer has no access to those servers or traffic.
+
+If Tailscale SSH requires additional browser verification, the verification URL is opened in Chrome (or your default browser), governed by Tailscale and the browser provider's policies.
+
+Image and video previews are downloaded directly via SFTP into temporary cache and displayed/played on your device without executing any transcoding command on the remote server.
+
+3. Clipboard and File Picker
+Android clipboard is read or written only when you explicitly request copy or paste. Clipboard contents are never stored separately or transmitted to the developer. File upload and save destinations use Android's Storage Access Framework (SAF); the app does not request broad all-files storage permission.
+
+4. Background Keep-Alive
+While user-initiated SSH sessions are connecting or connected, a foreground service keeps the connection alive. For SFTP-only sessions, idle connections are released after 1 hour without closing the tab and automatically reconnect to the previous folder on your next action. PARTIAL_WAKE_LOCK defaults to a 1-hour timeout and can be set to Unlimited in Options. If an SFTP transfer is estimated to take over 1 hour, the timeout extends automatically until completion and resets afterward.
+
+5. Retention, Deletion, and User Choice
+The developer retains no user data. You can delete local data by deleting hosts, clearing app data, or uninstalling the app. Preview cache files are deleted immediately when you close the viewer, and cancelling a transfer with the X button deletes the partial file. Residual preview cache files from interrupted sessions are also cleaned up on app startup.
+
+6. Third Parties and Advertising
+The developer does not sell, rent, or share user data for advertising. There are no ads or behavioral tracking. Your configured remote servers, Tailscale, browser, and Android document picker are external services chosen by you.
+
+7. Security
+SSH/SFTP traffic is encrypted using the SSH protocol. The app pins each server's host key on first connection (TOFU) and rejects changed keys. Passwords are protected by Android Keystore. You remain responsible for the security of your remote servers and credentials.
+
+8. Children and Policy Updates
+This app is not directed to children. If features, laws, or policies change, this policy will be updated with a new effective date.
+
+9. Contact
+For questions regarding this privacy policy or data handling, contact:
+Email: el2sol.hanter@gmail.com
