@@ -41,7 +41,7 @@ class TmuxLayoutTest {
     fun detectsTwoPanesFromTheirVerticalBoxDrawingBorder() {
         val cells = grid(80, 24)
         for (row in 0..22) cells[row][40] = '│'
-        "[tmux] 0:zsh*  \"host.local\" 13:50 19-Dec-26".forEachIndexed { x, ch -> cells[23][x] = ch }
+        "[tmux] 0:zsh*  \"june.local\" 13:50 19-Dec-26".forEachIndexed { x, ch -> cells[23][x] = ch }
         val layout = TmuxLayoutDetector.detect(snapshot(cells, cursorRow = 4, cursorCol = 7))
         assertNotNull(layout)
         layout!!
@@ -93,7 +93,7 @@ class TmuxLayoutTest {
     @Test
     fun aNormalPromptWithoutTmuxEvidenceIsNotMisclassified() {
         val cells = grid(40, 10)
-        "user@host ~ %".forEachIndexed { x, ch -> cells[4][x] = ch }
+        "june@june ~ %".forEachIndexed { x, ch -> cells[4][x] = ch }
         val snap = snapshot(cells, cursorRow = 4, cursorCol = 13)
         assertNull(TmuxLayoutDetector.detect(snap, hint = false))
         val hinted = TmuxLayoutDetector.detect(snap, hint = true)
@@ -106,10 +106,28 @@ class TmuxLayoutTest {
     @Test
     fun statusLineAloneIdentifiesOnePaneTmuxForInteractiveStarts() {
         val cells = grid(50, 12)
-        "[z] 1:python*  \"host.local\" 13:54 19-Dec-26".forEachIndexed { x, ch -> cells[11][x] = ch }
+        "[z] 1:python*  \"june.local\" 13:54 19-Dec-26".forEachIndexed { x, ch -> cells[11][x] = ch }
         val layout = TmuxLayoutDetector.detect(snapshot(cells, cursorRow = 2, cursorCol = 2))!!
         assertTrue(layout.hasStatusBar)
         assertEquals(1, layout.panes.size)
         assertEquals(TmuxPaneRect(0, 0, 49, 10), layout.panes[0])
+    }
+
+    @Test
+    fun coloredTmuxBorderWinsOverEmbeddedGraphBarsWhenSelectingPanes() {
+        val lines = MutableList(12) { TerminalLine(30) }
+        val borderStyle = TextStyle(fg = 0xFF4ADE80.toInt())
+        for (col in 0 until 30) lines[1].cells[col] = Cell("─", borderStyle)
+        // A bar chart's own normal-colored vertical separator must not look like another pane split.
+        for (row in 2..10) lines[row].cells[5] = Cell("│", TextStyle())
+        val snapshot = TerminalSnapshot(
+            cols = 30, rows = 12, lines = lines,
+            cursorRow = 0, cursorCol = 3, cursorVisible = true,
+            appCursorKeys = false, bracketedPaste = false, usingAltScreen = true, cursorShape = 0
+        )
+        val layout = TmuxLayoutDetector.detectForInteraction(snapshot)!!
+        assertEquals(2, layout.panes.size)
+        assertEquals(TmuxPaneRect(0, 2, 29, 11), layout.panes[1])
+        assertEquals(listOf(TmuxDirection.DOWN), layout.pathDirections(0, 1))
     }
 }

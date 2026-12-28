@@ -13,6 +13,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.InputType
 import android.util.AttributeSet
 import android.view.ActionMode
@@ -63,6 +64,8 @@ class TerminalView @JvmOverloads constructor(
     var onBeforeViewportResize: ((TerminalSnapshot) -> Unit)? = null
     /** A finger finished resizing a tmux divider; its resulting layout is a new user preference. */
     var onTmuxDividerResizeFinished: (() -> Unit)? = null
+    /** Asynchronously asks tmux for authoritative pane geometry without touching its stdin. */
+    var onQueryTmuxPanes: (((List<TmuxQueryPane>?) -> Unit) -> Unit)? = null
     var onArmedChanged: ((Boolean, Boolean) -> Unit)? = null
     var inputEnabled: Boolean = true
     var tmuxGesturesEnabled: Boolean = false
@@ -141,6 +144,10 @@ class TerminalView @JvmOverloads constructor(
     private var tmuxAccumY = 0f
     private var gestureLayout: TmuxLayout? = null
     private var gestureDivider: TmuxDivider? = null
+    /** Optimistic target while tmux's asynchronous redraw still shows the previous active pane. */
+    private var pendingTmuxPaneTarget: Int? = null
+    private var pendingTmuxPaneAt = 0L
+    private var tmuxPaneQueryInFlight = false
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val longPressTimeout = ViewConfiguration.getLongPressTimeout().toLong()
     private val tmuxStepThreshold = 38f * density
@@ -189,6 +196,7 @@ class TerminalView @JvmOverloads constructor(
         newEmulator.addChangeListener(emulatorChangeListener)
         scrollOffset = 0
         scrollRemainder = 0f
+        pendingTmuxPaneTarget = null
         invalidate()
         post { syncTerminalSize() }
     }
@@ -823,7 +831,7 @@ class TerminalView @JvmOverloads constructor(
                 // remains ordinary terminal scrollback swiping.
                 gestureLayout = if (scrollOffset == 0 && inputEnabled) {
                     emulator?.let { em ->
-                        TmuxLayoutDetector.detect(em.snapshot(scrollOffset), tmuxGesturesEnabled)
+                        TmuxLayoutDetector.detectForInteraction(em.snapshot(scrollOffset), tmuxGesturesEnabled)
                     }
                 } else {
                     null
@@ -893,10 +901,12 @@ class TerminalView @JvmOverloads constructor(
                         scrollRemainder = 0f
                         invalidate()
                     } else if (layout != null) {
-                        selectTmuxPaneAt(layout, event.x, event.y)
+                        requestTmuxPaneSelection(layout, event.x, event.y)
                     }
                     performClick()
-                    requestTerminalInput(true)
+                    // Tapping a terminal/tmux pane only focuses it. The on-screen keyboard must
+                    // stay collapsed until the keyboard button is tapped.
+                    requestTerminalInput(showKeyboard = false)
                 }
                 tmuxAccumX = 0f
                 tmuxAccumY = 0f
@@ -968,15 +978,67 @@ class TerminalView @JvmOverloads constructor(
 
     private val tmuxDividerHitRadius: Float = 24f * density
 
+    private fun requestTmuxPaneSelection(fallback: TmuxLayout, x: Float, y: Float) {
+        val query = onQueryTmuxPanes
+        if (query == null || tmuxPaneQueryInFlight) {
+            if (query == null) selectTmuxPaneAt(fallback, x, y)
+            return
+        }
+        tmuxPaneQueryInFlight = true
+        query { panes ->
+            post {
+                tmuxPaneQueryInFlight = false
+                if (!isAttachedToWindow || !inputEnabled) return@post
+                val em = emulator ?: return@post
+                if (panes != null && panes.any { it.active }) {
+                    val rects = panes.map {
+                        TmuxPaneRect(it.left, it.top, it.left + it.width - 1, it.top + it.height - 1)
+                    }
+                    val authoritative = TmuxLayout(
+                        cols = em.cols,
+                        rows = em.rows,
+                        panes = rects,
+                        dividers = emptyList(),
+                        activePaneIndex = panes.indexOfFirst { it.active },
+                        hasStatusBar = true
+                    )
+                    selectTmuxPaneAt(authoritative, x, y)
+                } else {
+                    // Non-default tmux sockets/servers may reject the auxiliary command: keep
+                    // the visual path as a fallback rather than breaking touch controls.
+                    selectTmuxPaneAt(fallback, x, y)
+                }
+            }
+        }
+    }
+
     /** A tap inside a pane sends the shortest prefix+arrow path to select it. */
     private fun selectTmuxPaneAt(layout: TmuxLayout, x: Float, y: Float) {
         if (!inputEnabled || onInput == null) return
         val col = (x / cellWidth).toInt().coerceIn(0, layout.cols - 1)
         val row = (y / cellHeight).toInt().coerceIn(0, layout.rows - 1)
         val target = layout.paneAt(row, col) ?: return
-        if (target == layout.activePaneIndex) return
-        val path = layout.pathDirections(layout.activePaneIndex, target) ?: return
+        val now = SystemClock.uptimeMillis()
+        var confirmedActive = layout.activePaneIndex
+        val pending = pendingTmuxPaneTarget
+        if (pending != null && pending in layout.panes.indices && now - pendingTmuxPaneAt <= 800L) {
+            if (confirmedActive == pending) {
+                pendingTmuxPaneTarget = null
+            } else {
+                // A second rapid tap must be relative to the selection already on its way to tmux.
+                // Sending another direction based on the stale cursor would undo the first tap.
+                confirmedActive = pending
+            }
+        } else {
+            pendingTmuxPaneTarget = null
+        }
+        if (target == confirmedActive) {
+            return
+        }
+        val path = layout.pathDirections(confirmedActive, target) ?: return
         for (direction in path) sendTmuxDirection(direction, resize = false)
+        pendingTmuxPaneTarget = target
+        pendingTmuxPaneAt = now
     }
 
     /**
@@ -1051,6 +1113,7 @@ class TerminalView @JvmOverloads constructor(
     /** Test seam; production leaves this null and asks Android for the current input devices. */
     internal var physicalKeyboardOverride: Boolean? = null
     private var allowSoftKeyboardWithHardware = false
+    private var keyboardExplicitlyRequested = false
 
     private fun hasPhysicalKeyboard(): Boolean =
         physicalKeyboardOverride ?: isPhysicalKeyboardConnected(context)
@@ -1059,6 +1122,7 @@ class TerminalView @JvmOverloads constructor(
         // A tab switch can detach this view between scheduling and delivery. Re-check at delivery;
         // never show an IME for a stale tab or an active text selection.
         if (isAttachedToWindow && isFocused && !selectionActive &&
+            keyboardExplicitlyRequested &&
             (allowSoftKeyboardWithHardware || !hasPhysicalKeyboard())
         ) {
             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -1067,8 +1131,8 @@ class TerminalView @JvmOverloads constructor(
     }
 
     /**
-     * Gives the terminal keyboard focus. Automatic focus never opens the touch keyboard while a
-     * physical keyboard is connected; the visible keyboard button may explicitly request it.
+     * Gives the terminal keyboard focus. The visible keyboard button is the only path that opens
+     * the software IME; automatic focus never opens it, regardless of an external keyboard.
      */
     fun requestTerminalInput(showKeyboard: Boolean = true, allowWithPhysicalKeyboard: Boolean = false) {
         if (selectionActive) return
@@ -1094,6 +1158,7 @@ class TerminalView @JvmOverloads constructor(
         }
         inputFocusRetries = 0
         if (showKeyboard) {
+            keyboardExplicitlyRequested = true
             handler.removeCallbacks(showKeyboardRunnable)
             allowSoftKeyboardWithHardware = allowWithPhysicalKeyboard
             if (hasPhysicalKeyboard() && !allowWithPhysicalKeyboard) {
@@ -1106,8 +1171,18 @@ class TerminalView @JvmOverloads constructor(
         }
     }
 
+    /** Tab entry/tap focus without the keyboard: also collapses an IME restored from another app. */
+    fun focusWithoutKeyboard() {
+        keyboardExplicitlyRequested = false
+        requestTerminalInput(showKeyboard = false)
+        handler.post {
+            if (!keyboardExplicitlyRequested) hideKeyboardOnly()
+        }
+    }
+
     /** Commit any pre-edit first so hiding the keyboard can never discard a half-composed syllable. */
     fun hideKeyboardOnly() {
+        keyboardExplicitlyRequested = false
         handler.removeCallbacks(showKeyboardRunnable)
         if (hasPendingImeText()) finishImeComposing()
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -1186,6 +1261,12 @@ class TerminalView @JvmOverloads constructor(
         if (!hasWindowFocus) {
             handler.removeCallbacks(longPressRunnable)
             disarmSoftModifiers()
+        } else if (!keyboardExplicitlyRequested) {
+            handler.post {
+                // Returning from a browser/editor may restore its IME over the terminal. The
+                // default terminal state is collapsed unless our keyboard button opened it.
+                if (!keyboardExplicitlyRequested && isAttachedToWindow) hideKeyboardOnly()
+            }
         }
         invalidate()
     }

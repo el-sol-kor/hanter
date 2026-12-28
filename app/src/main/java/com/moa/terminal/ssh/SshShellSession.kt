@@ -1,10 +1,12 @@
 package com.moa.terminal.ssh
 
 import com.jcraft.jsch.ChannelShell
+import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.Session
 import com.moa.terminal.data.AppRepository
 import com.moa.terminal.data.HostConfig
 import com.moa.terminal.ui.AppLocale
+import com.moa.terminal.terminal.TmuxQueryPane
 import java.io.IOException
 import java.io.InputStreamReader
 import java.nio.charset.CodingErrorAction
@@ -42,6 +44,9 @@ class SshShellSession(
 ) {
     private val stateLock = Any()
     private val writeLock = Any()
+    /** Session named by a snippet such as "tmux attach -t work"; used only for read-only queries. */
+    private val tmuxSessionHint: String? = Regex("""\btmux\b[^\r\n]*?\s-t\s*([A-Za-z0-9_.-]+)""")
+        .find(initialCommand.orEmpty())?.groupValues?.getOrNull(1)
     private data class OutboundRequest(val description: String, val sentAtNanos: Long)
     @Volatile
     private var lastOutboundRequest: OutboundRequest? = null
@@ -201,6 +206,64 @@ class SshShellSession(
     }
 
     fun send(text: String) = send(text.toByteArray(Charsets.UTF_8))
+
+    /**
+     * Ask the tmux server for the active window's real pane rectangles. Application output may
+     * contain colored rules that look exactly like pane borders, so those can never identify a
+     * tapped pane reliably. This uses a short-lived exec channel on the already authenticated
+     * session and never writes into the interactive shell's input stream.
+     */
+    fun queryTmuxPanes(onResult: (List<TmuxQueryPane>?) -> Unit) {
+        val localSession = session
+        if (localSession == null || closing || !established) {
+            onResult(null)
+            return
+        }
+        thread(start = true, isDaemon = true, name = "moa-tmux-query-$diagnosticId") {
+            var exec: ChannelExec? = null
+            try {
+                val format = "#{pane_left}|#{pane_top}|#{pane_width}|#{pane_height}|#{pane_active}"
+                val targetCols: Int
+                val targetRows: Int
+                synchronized(stateLock) {
+                    targetCols = cols
+                    targetRows = rows
+                }
+                // An exec channel has no $TMUX_PANE, and the tmux server can still list half-dead
+                // clients left by earlier app processes. Pick the attached client whose viewport
+                // matches this SSH channel (nearest height; keyboard animations may differ by 1).
+                val command = "PATH=\"\$PATH:/opt/homebrew/bin:/usr/local/bin:/opt/local/bin\"; export PATH; " +
+                    (if (tmuxSessionHint != null) {
+                        "c=\$(tmux list-clients -F '#{client_session}:#{client_window}' | awk -F: -v s='$tmuxSessionHint' '\$1==s{print;exit}'); "
+                    } else {
+                        "c=\$(tmux list-clients -F '#{client_width}|#{client_height}|#{client_session}:#{client_window}' | " +
+                            "awk -v w=$targetCols -v h=$targetRows 'BEGIN{best=1e18}{dx=\$1-w;dy=\$2-h;d=dx*dx+dy*dy;if(d<best){best=d;c=\$3}}END{print c}'); "
+                    }) +
+                    "tmux list-panes -t \"\$c\" -F '$format'"
+                exec = localSession.openChannel("exec") as ChannelExec
+                exec.setCommand(command)
+                val input = exec.inputStream
+                exec.connect(2_500)
+                val lines = input.bufferedReader(Charsets.UTF_8).use { it.readLines() }
+                val panes = lines.mapNotNull { line ->
+                    val f = line.trim().split('|')
+                    if (f.size != 5) return@mapNotNull null
+                    TmuxQueryPane(
+                        left = f[0].toIntOrNull() ?: return@mapNotNull null,
+                        top = f[1].toIntOrNull() ?: return@mapNotNull null,
+                        width = f[2].toIntOrNull() ?: return@mapNotNull null,
+                        height = f[3].toIntOrNull() ?: return@mapNotNull null,
+                        active = f[4].trim() == "1"
+                    ).takeIf { it.width > 0 && it.height > 0 }
+                }.sortedWith(compareBy({ it.top }, { it.left }))
+                onResult(panes.takeIf { it.isNotEmpty() && it.any { p -> p.active } })
+            } catch (_: Throwable) {
+                onResult(null)
+            } finally {
+                runCatching { exec?.disconnect() }
+            }
+        }
+    }
 
     fun sendByte(value: Int) = send(byteArrayOf(value.toByte()))
 

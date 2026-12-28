@@ -39,8 +39,8 @@ android {
         applicationId = "com.moa.terminal"
         minSdk = 26
         targetSdk = 37
-        versionCode = 37
-        versionName = "1.1.31"
+        versionCode = 44
+        versionName = "1.1.38"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

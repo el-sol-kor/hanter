@@ -409,6 +409,14 @@ fun TerminalScreen(vm: MoaViewModel, wide: Boolean, imeVisible: Boolean) {
                             tmuxTargetDirty = true
                             tmuxCaptureRevision++
                         }
+                        view.onQueryTmuxPanes = { callback ->
+                            val connection = active.connection
+                            if (connection != null && active.state == TabConnectionState.CONNECTED) {
+                                connection.queryTmuxPanes(callback)
+                            } else {
+                                callback(null)
+                            }
+                        }
                         view.onResize = { c, r, w, h -> active.connection?.resize(c, r, w, h) }
                         view.onArmedChanged = { ctrl, alt ->
                             if (vm.activeTabId == active.id) {
@@ -420,7 +428,10 @@ fun TerminalScreen(vm: MoaViewModel, wide: Boolean, imeVisible: Boolean) {
                             autoFocusedView[0] = view
                             view.post {
                                 if (vm.activeTabId == active.id && active.state == TabConnectionState.CONNECTED) {
-                                    view.requestTerminalInput(true)
+                                    // Focus only so hardware keys work. With or without an external
+                                    // keyboard, the software IME starts collapsed and opens only
+                                    // when the keyboard button explicitly asks for it.
+                                    view.focusWithoutKeyboard()
                                 }
                             }
                         }

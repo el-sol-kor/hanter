@@ -4,6 +4,15 @@ import kotlin.math.abs
 
 enum class TmuxDirection { UP, DOWN, LEFT, RIGHT }
 
+/** Actual pane geometry reported by tmux itself; preferred over guessing borders from output. */
+data class TmuxQueryPane(
+    val left: Int,
+    val top: Int,
+    val width: Int,
+    val height: Int,
+    val active: Boolean
+)
+
 enum class TmuxDividerAxis { VERTICAL, HORIZONTAL }
 
 /** Inclusive pane content rectangle in terminal cell coordinates (marks are not included). */
@@ -148,6 +157,17 @@ data class TmuxLayout(
 object TmuxLayoutDetector {
     private val bracketedWindow = Regex("""\[[^\]\r\n]{1,40}]\s*\d+:[^\s]+""")
     private val plainWindow = Regex("""(^|\s)\d+:[^\s]+""")
+
+    /**
+     * Layout used by touch selection and divider dragging. Colored tmux borders are authoritative:
+     * uncolored │/─ glyphs inside a bar graph must not split a pane into fake subpanes. Older or
+     * custom tmux themes using default-colored borders still get the traditional detector fallback.
+     */
+    fun detectForInteraction(snapshot: TerminalSnapshot, hint: Boolean = false): TmuxLayout? {
+        val styled = detect(snapshot, hint, styledBordersOnly = true)
+        if (styled != null && styled.dividers.isNotEmpty()) return styled
+        return detect(snapshot, hint)
+    }
 
     fun detect(
         snapshot: TerminalSnapshot,
