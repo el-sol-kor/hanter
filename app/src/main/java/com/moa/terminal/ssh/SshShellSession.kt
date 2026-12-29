@@ -7,6 +7,8 @@ import com.moa.terminal.data.AppRepository
 import com.moa.terminal.data.HostConfig
 import com.moa.terminal.ui.AppLocale
 import com.moa.terminal.terminal.TmuxQueryPane
+import com.moa.terminal.terminal.AgentSignal
+import com.moa.terminal.terminal.AgentOscStreamParser
 import java.io.IOException
 import java.io.InputStreamReader
 import java.nio.charset.CodingErrorAction
@@ -23,6 +25,8 @@ interface ShellConnectionListener {
     fun onClosed(exitCode: Int, reason: String?)
     /** Non-fatal server banner (used for the Tailscale SSH browser approval link). */
     fun onAuthMessage(message: String) {}
+    /** A notification decoded from an auxiliary tmux pane-output bridge. */
+    fun onAgentSignal(signal: AgentSignal) {}
 }
 
 /**
@@ -44,6 +48,9 @@ class SshShellSession(
 ) {
     private val stateLock = Any()
     private val writeLock = Any()
+    @Volatile private var notifyBridgeStarted = false
+    @Volatile private var notifyReader: ChannelExec? = null
+    @Volatile private var notifyWatcher: ChannelExec? = null
     /** Session named by a snippet such as "tmux attach -t work"; used only for read-only queries. */
     private val tmuxSessionHint: String? = Regex("""\btmux\b[^\r\n]*?\s-t\s*([A-Za-z0-9_.-]+)""")
         .find(initialCommand.orEmpty())?.groupValues?.getOrNull(1)
@@ -265,6 +272,86 @@ class SshShellSession(
         }
     }
 
+    /**
+     * Enable the terminal capabilities needed for agent status alerts without asking the user to
+     * edit tmux.conf. allow-passthrough forwards tmux-wrapped OSC notifications from panes. agy
+     * is told to report OSC 7501 in newly started panes; tmux server-global environment is
+     * inherited there. This runs on a separate exec channel and never touches terminal input.
+     */
+    fun configureTmuxNotifications() {
+        val localSession = session
+        if (localSession == null || closing || tmuxSessionHint == null) return
+        thread(start = true, isDaemon = true, name = "moa-tmux-notify-config-$diagnosticId") {
+            var exec: ChannelExec? = null
+            try {
+                val command = "PATH=\"\$PATH:/opt/homebrew/bin:/usr/local/bin:/opt/local/bin\"; export PATH; " +
+                    "tmux set-option -g allow-passthrough all 2>/dev/null || tmux set-option -g allow-passthrough on 2>/dev/null; " +
+                    "tmux set-environment -g AGY_CLI_OSC7501 on; " +
+                    "tmux show-options -gv allow-passthrough; tmux show-environment -g AGY_CLI_OSC7501"
+                exec = localSession.openChannel("exec") as ChannelExec
+                exec.setCommand(command)
+                val input = exec.inputStream
+                exec.connect(2_500)
+                input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                startTmuxNotificationBridge(localSession, tmuxSessionHint!!)
+            } catch (_: Throwable) {
+            } finally {
+                runCatching { exec?.disconnect() }
+            }
+        }
+    }
+
+    /**
+     * tmux releases through 3.8 consume OSC 7501 themselves. pipe-pane taps each pane's raw
+     * output before tmux parses it. Writers append to a per-connection FIFO; when HANTER
+     * disconnects, its reader closes and writers stop on their next write. New windows/panes
+     * are attached by a one-second watcher, without sending anything to a shell.
+     */
+    private fun startTmuxNotificationBridge(localSession: Session, sessionName: String) {
+        if (notifyBridgeStarted || closing) return
+        notifyBridgeStarted = true
+        val fifo = "/tmp/hanter-agent-notify-$diagnosticId.fifo"
+        thread(start = true, isDaemon = true, name = "moa-tmux-notify-read-$diagnosticId") {
+            try {
+                val command = "umask 077; f='$fifo'; if [ ! -p \"\$f\" ]; then mkfifo \"\$f\"; fi; exec cat \"\$f\""
+                val ch = localSession.openChannel("exec") as ChannelExec
+                ch.setCommand(command)
+                val input = ch.inputStream
+                ch.connect(2_500)
+                notifyReader = ch
+                val parser = AgentOscStreamParser()
+                val decoder = Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPLACE)
+                val reader = InputStreamReader(input, decoder)
+                val buffer = CharArray(4096)
+                while (!closing) {
+                    val n = reader.read(buffer)
+                    if (n < 0) break
+                    for (signal in parser.feed(buffer, n)) {
+                        if (!closing) listener.onAgentSignal(signal)
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        thread(start = true, isDaemon = true, name = "moa-tmux-notify-watch-$diagnosticId") {
+            try {
+                val command = "PATH=\"\$PATH:/opt/homebrew/bin:/usr/local/bin:/opt/local/bin\"; export PATH; " +
+                    "while :; do tmux list-panes -s -t '$sessionName' -F '#{pane_id}' 2>/dev/null | " +
+                    "while IFS= read -r p; do tmux pipe-pane -O -t \"\$p\" \"cat > '$fifo'\" 2>/dev/null; done; sleep 1; done"
+                val ch = localSession.openChannel("exec") as ChannelExec
+                ch.setCommand(command)
+                val input = ch.inputStream
+                ch.connect(2_500)
+                notifyWatcher = ch
+                val buf = ByteArray(256)
+                while (!closing && input.read(buf) >= 0) { /* discard pipe-pane errors */ }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     fun sendByte(value: Int) = send(byteArrayOf(value.toByte()))
 
     fun sendStartupLine(command: String) {
@@ -377,6 +464,10 @@ class SshShellSession(
 
     fun disconnect() {
         closing = true
+        runCatching { notifyReader?.disconnect() }
+        runCatching { notifyWatcher?.disconnect() }
+        notifyReader = null
+        notifyWatcher = null
         resizeGeneration++
         resizeScheduler.shutdownNow()
         ioExecutor.shutdownNow()

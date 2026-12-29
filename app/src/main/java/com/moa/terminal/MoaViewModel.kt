@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,9 @@ import com.moa.terminal.ssh.ShellConnectionListener
 import com.moa.terminal.ssh.SshShellSession
 import com.moa.terminal.ssh.extractTailscaleCheckUrl
 import com.moa.terminal.terminal.TerminalEmulator
+import com.moa.terminal.terminal.AgentSignal
+import com.moa.terminal.terminal.AgentSignalKind
+import com.moa.terminal.terminal.AgentSignalSource
 import com.moa.terminal.ui.AppLocale
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -64,6 +68,11 @@ class TerminalSession(
     var connection: SshShellSession? = null
     var tmuxGesturesEnabled by mutableStateOf(command.contains("tmux", ignoreCase = true))
     var copyMode by mutableStateOf(false)
+    // Main-thread state used only to turn terminal status reports into one alert per transition.
+    var lastAgentState: AgentSignalKind? = null
+    var lastAgentReason: String? = null
+    var lastClaudeAlertKey: String? = null
+    var lastClaudeAlertAt: Long = 0L
 }
 
 class SftpTab(
@@ -352,6 +361,7 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
                         session.errorMessage = null
                         session.commandSent = session.command.isNotEmpty()
                         syncKeepAlive()
+                        conn.configureTmuxNotifications()
                     }
                 }
 
@@ -363,6 +373,14 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
                         if (session.closing || !workspaceTabs.contains(session) || session.connection !== conn) return@post
                         emitMessage(AppLocale.strings.msgTailscaleAuthRequired)
                         openTailscaleBrowser(url)
+                    }
+                }
+
+                override fun onAgentSignal(signal: AgentSignal) {
+                    mainHandler.post {
+                        if (!session.closing && workspaceTabs.contains(session) && session.connection === conn) {
+                            handleAgentSignal(session, signal)
+                        }
                     }
                 }
 
@@ -396,7 +414,69 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
         )
         session.connection = conn
         session.emulator.onReply = { reply -> conn.send(reply) }
+        session.emulator.onAgentSignal = { signal ->
+            mainHandler.post {
+                if (!session.closing && workspaceTabs.contains(session) && session.connection === conn) {
+                    handleAgentSignal(session, signal)
+                }
+            }
+        }
         conn.start()
+    }
+
+    private fun handleAgentSignal(session: TerminalSession, signal: AgentSignal) {
+        val s = AppLocale.strings
+        if (signal.source == AgentSignalSource.ANTIGRAVITY) {
+            val previous = session.lastAgentState
+            session.lastAgentState = signal.kind
+            if (signal.kind != AgentSignalKind.AGY_BLOCKED &&
+                signal.kind != AgentSignalKind.AGY_DONE &&
+                signal.kind != AgentSignalKind.AGY_ERROR
+            ) return
+            if (previous == signal.kind && session.lastAgentReason == signal.reason) return
+            session.lastAgentReason = signal.reason
+            val event = when (signal.kind) {
+                AgentSignalKind.AGY_BLOCKED -> s.agentTitleBlocked
+                AgentSignalKind.AGY_DONE -> s.agentTitleDone
+                else -> s.agentTitleError
+            }
+            val fallback = when (signal.detailKind) {
+                "permission" -> s.agentReasonPermission
+                "question" -> s.agentReasonQuestion
+                "auth" -> s.agentReasonAuth
+                else -> when (signal.kind) {
+                    AgentSignalKind.AGY_BLOCKED -> s.agentReasonBlocked
+                    AgentSignalKind.AGY_DONE -> s.agentReasonDone
+                    else -> s.agentReasonError
+                }
+            }
+            AgentNotificationCenter.notify(
+                getApplication(), session.id, session.title,
+                "Antigravity · $event", signal.reason ?: fallback
+            )
+            return
+        }
+        val event = when (signal.kind) {
+            AgentSignalKind.CLAUDE_PERMISSION_REQUEST -> s.agentTitlePermissionRequest
+            AgentSignalKind.CLAUDE_NOTIFICATION -> s.agentTitleNotification
+            AgentSignalKind.CLAUDE_PRE_COMPACT -> s.agentTitlePreCompact
+            AgentSignalKind.CLAUDE_STOP -> s.agentTitleStop
+            else -> return
+        }
+        val key = "${signal.kind}:${signal.reason.orEmpty()}"
+        val now = SystemClock.elapsedRealtime()
+        if (session.lastClaudeAlertKey == key && now - session.lastClaudeAlertAt < 1_500L) return
+        session.lastClaudeAlertKey = key
+        session.lastClaudeAlertAt = now
+        val fallback = when (signal.kind) {
+            AgentSignalKind.CLAUDE_STOP -> s.agentReasonDone
+            AgentSignalKind.CLAUDE_PRE_COMPACT -> s.agentTitlePreCompact
+            else -> s.agentTitleNotification
+        }
+        AgentNotificationCenter.notify(
+            getApplication(), session.id, session.title,
+            "Claude Code · $event", signal.reason ?: fallback
+        )
     }
 
     private fun openTailscaleBrowser(url: String) {
@@ -428,6 +508,7 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
     private fun removeExitedSession(session: TerminalSession, exitCode: Int, reason: String?) {
         val index = workspaceTabs.indexOf(session)
         if (index < 0) return
+        AgentNotificationCenter.cancel(getApplication(), session.id)
         workspaceTabs.removeAt(index)
         syncKeepAlive()
         if (activeTabId == session.id) {
@@ -458,6 +539,7 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
     fun closeWorkspaceTab(tab: WorkspaceTab) {
         val index = workspaceTabs.indexOf(tab)
         if (index < 0) return
+        AgentNotificationCenter.cancel(getApplication(), tab.id)
         when (tab) {
             is TerminalSession -> {
                 tab.closing = true
@@ -504,6 +586,7 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectTab(id: String) {
         val tab = workspaceTabs.firstOrNull { it.id == id } ?: return
+        AgentNotificationCenter.cancel(getApplication(), tab.id)
         activeTabId = tab.id
         destination = when (tab) {
             is SftpTab -> MainDestination.SFTP

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyEvent
@@ -123,10 +124,24 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
+        openRequestedTab(intent)
         setContent {
             MoaTheme {
                 MoaApp((application as MoaApplication).workspaceViewModel)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openRequestedTab(intent)
+    }
+
+    private fun openRequestedTab(intent: Intent?) {
+        val id = intent?.getStringExtra(AgentNotificationCenter.EXTRA_TAB_ID) ?: return
+        val vm = (application as MoaApplication).workspaceViewModel
+        if (vm.workspaceTabs.any { it.id == id }) vm.selectTab(id)
+        intent.removeExtra(AgentNotificationCenter.EXTRA_TAB_ID)
     }
 }

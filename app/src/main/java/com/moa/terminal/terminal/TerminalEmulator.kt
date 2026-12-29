@@ -1,5 +1,6 @@
 package com.moa.terminal.terminal
 
+
 /**
  * Self-contained VT100/xterm-compatible screen model and parser.
  *
@@ -82,14 +83,16 @@ class TerminalEmulator(initialCols: Int = 80, initialRows: Int = 24) {
     var onTitleChanged: ((String) -> Unit)? = null
     var onBell: (() -> Unit)? = null
     var onReply: ((String) -> Unit)? = null
+    var onAgentSignal: ((AgentSignal) -> Unit)? = null
 
-    private enum class State { GROUND, ESCAPE, CSI, OSC, OSC_ESC, IGNORE, IGNORE_ESC, CHARSET, ESC_HASH, ESC_SKIP }
+    private enum class State { GROUND, ESCAPE, CSI, OSC, OSC_ESC, DCS, DCS_ESC, IGNORE, IGNORE_ESC, CHARSET, ESC_HASH, ESC_SKIP }
 
     private var state = State.GROUND
     private val csiParams = StringBuilder()
     private val csiIntermediate = StringBuilder()
     private var csiPrefix = '\u0000'
     private val oscBuffer = StringBuilder()
+    private val dcsBuffer = StringBuilder()
     private var charsetTarget = 0
     private var highSurrogate = '\u0000'
 
@@ -133,6 +136,7 @@ class TerminalEmulator(initialCols: Int = 80, initialRows: Int = 24) {
         csiIntermediate.setLength(0)
         csiPrefix = '\u0000'
         oscBuffer.setLength(0)
+        dcsBuffer.setLength(0)
         highSurrogate = '\u0000'
     }
 
@@ -284,6 +288,18 @@ class TerminalEmulator(initialCols: Int = 80, initialRows: Int = 24) {
                 if (c == '\\') finishOsc()
                 state = State.GROUND
             }
+            State.DCS -> dcs(c)
+            State.DCS_ESC -> {
+                if (c == '\\') {
+                    finishDcs()
+                    state = State.GROUND
+                } else {
+                    // tmux doubles every ESC inside its DCS tmux; passthrough envelope.
+                    if (dcsBuffer.length < MAX_DCS_CHARS) dcsBuffer.append('\u001b')
+                    if (c != '\u001b' && dcsBuffer.length < MAX_DCS_CHARS) dcsBuffer.append(c)
+                    state = State.DCS
+                }
+            }
             State.IGNORE -> if (c == '\u001b') state = State.IGNORE_ESC
             State.IGNORE_ESC -> {
                 if (c == '\\') state = State.GROUND
@@ -368,7 +384,11 @@ class TerminalEmulator(initialCols: Int = 80, initialRows: Int = 24) {
                 oscBuffer.setLength(0)
                 state = State.OSC
             }
-            'P', '_', '^', 'X' -> state = State.IGNORE
+            'P' -> {
+                dcsBuffer.setLength(0)
+                state = State.DCS
+            }
+            '_', '^', 'X' -> state = State.IGNORE
             '(' -> {
                 charsetTarget = 0
                 state = State.CHARSET
@@ -474,15 +494,52 @@ class TerminalEmulator(initialCols: Int = 80, initialRows: Int = 24) {
     private fun finishOsc() {
         val data = oscBuffer.toString()
         oscBuffer.setLength(0)
+        handleOsc(data)
+    }
+
+    private fun handleOsc(data: String) {
         val sep = data.indexOf(';')
-        if (sep <= 0) return
-        val command = data.substring(0, sep)
-        if (command == "0" || command == "2") {
-            val newTitle = data.substring(sep + 1).take(256)
-            if (newTitle != title) {
-                title = newTitle
-                onTitleChanged?.invoke(newTitle)
+        if (sep > 0) {
+            val command = data.substring(0, sep)
+            if (command == "0" || command == "2") {
+                val newTitle = data.substring(sep + 1).take(256)
+                if (newTitle != title) {
+                    title = newTitle
+                    onTitleChanged?.invoke(newTitle)
+                }
             }
+        }
+        AgentProtocolParser.parseOsc(data)?.let { onAgentSignal?.invoke(it) }
+    }
+
+    private fun dcs(c: Char) {
+        when (c) {
+            '\u001b' -> state = State.DCS_ESC
+            '\u0018', '\u001a' -> state = State.GROUND
+            else -> if (dcsBuffer.length < MAX_DCS_CHARS) dcsBuffer.append(c)
+        }
+    }
+
+    private fun finishDcs() {
+        val data = dcsBuffer.toString()
+        dcsBuffer.setLength(0)
+        if (!data.startsWith("tmux;")) return
+        // tmux's allow-passthrough envelope may carry one or more inner OSC notifications.
+        val inner = data.substring(5)
+        var pos = 0
+        while (pos < inner.length) {
+            val start = inner.indexOf("\u001b]", pos)
+            if (start < 0) break
+            var end = inner.indexOf('\u0007', start + 2)
+            var terminator = 1
+            val st = inner.indexOf("\u001b\\", start + 2)
+            if (st >= 0 && (end < 0 || st < end)) {
+                end = st
+                terminator = 2
+            }
+            if (end < 0) break
+            handleOsc(inner.substring(start + 2, end))
+            pos = end + terminator
         }
     }
 
@@ -1093,6 +1150,7 @@ class TerminalEmulator(initialCols: Int = 80, initialRows: Int = 24) {
 
     companion object {
         const val MAX_SCROLLBACK = 5000
+        private const val MAX_DCS_CHARS = 16_384
         private val DEC_SPECIAL_MAP = intArrayOf(
             0x25C6, 0x2592, 0x2409, 0x240C, 0x240D, 0x240A, 0x00B0, 0x00B1,
             0x2424, 0x240B, 0x2518, 0x2510, 0x250C, 0x2514, 0x253C, 0x23BA,

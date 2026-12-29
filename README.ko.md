@@ -2,7 +2,7 @@
 
 # HANTER for Android
 
-HANTER(한털)는 **Tailscale 연결**과 **tmux 환경**에서만 사용하도록 설계된 Android용 SSH/SFTP 터미널 워크스페이스입니다. 이 저장소에는 버전 **1.1.31** (`versionCode 37`) 소스가 포함되어 있습니다.
+HANTER(한털)는 **Tailscale 연결**과 **tmux 환경**에서만 사용하도록 설계된 Android용 SSH/SFTP 터미널 워크스페이스입니다. 이 저장소에는 버전 **1.1.40** (`versionCode 46`) 소스가 포함되어 있습니다.
 
 ## 주요 기능
 
@@ -12,7 +12,17 @@ HANTER(한털)는 **Tailscale 연결**과 **tmux 환경**에서만 사용하도�
 - SSH 비밀번호 인증, 호스트 키 고정(TOFU), 키 교환 및 Ed25519 지원
 - SFTP 파일 탐색, 전송, 텍스트/마크다운 편집 및 이미지/동영상 미리보기
 - 터치 친화적 tmux 제어 및 tmux 패널 레이아웃 복원
+- Antigravity·Claude Code 작업 완료, 입력 대기, 오류에 대한 Android 알림
 - 한국어 / 영어 UI 지원
+
+## 에이전트 알림
+
+tmux 스니펫으로 연결하면 HANTER가 `allow-passthrough`와 `AGY_CLI_OSC7501=on`을 자동으로 설정하고, tmux가 그대로 소비하는 OSC 7501도 받을 수 있도록 pane 출력을 보조 채널로 읽습니다. tmux 3.8 이하에서는 이 보조 채널이 Antigravity의 원시 상태 보고를 전달합니다.
+
+- **Antigravity CLI:** `blocked`, `done`, `error`만 알림으로 표시하며, OSC 7501의 `kind`와 `msg`(base64)에 사유가 있으면 함께 표시합니다.
+- **Claude Code:** [Claude hook 도우미](tools/hanter-claude-hook.py)를 `PermissionRequest`, `Notification`, `PreCompact`, `Stop`에 등록하세요. 권한 요청의 도구·명령, 알림 메시지, 압축 유형, 완료 응답의 마지막 메시지를 OSC 777 알림으로 전달합니다. `tools/claude-hooks-example.json`의 절대 경로를 실제 위치로 바꿔 `~/.claude/settings.json` 또는 프로젝트의 `.claude/settings.json`에 병합하면 됩니다. 이 저장소가 tmux 설정을 대신하므로 별도의 `allow-passthrough` 설정은 필요 없습니다.
+
+알림은 `에이전트 작업 알림` 채널에 표시되며, 알림을 탭하면 해당 SSH 탭으로 돌아갑니다. Android 13 이상에서는 알림 권한을 허용해야 합니다.
 
 ## 요구 사항
 

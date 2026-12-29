@@ -2,7 +2,7 @@
 
 # HANTER for Android
 
-HANTER is an Android SSH/SFTP terminal workspace designed specifically for **Tailscale connections** and **tmux environments**. This source archive contains version 1.1.31 (versionCode 37).
+HANTER is an Android SSH/SFTP terminal workspace designed specifically for **Tailscale connections** and **tmux environments**. This source archive contains version 1.1.40 (versionCode 46).
 
 ## Features
 
@@ -13,7 +13,17 @@ HANTER is an Android SSH/SFTP terminal workspace designed specifically for **Tai
 - SSH password authentication, host-key pinning, key exchange and Ed25519 support
 - SFTP file browsing, transfers, editing, and image/video previews
 - Touch-friendly tmux controls and tmux pane-layout restoration
+- Android alerts for Antigravity and Claude Code completion, input requests, and errors
 - Korean and English UI
+
+## Agent notifications
+
+On a tmux snippet connection HANTER automatically enables `allow-passthrough` and `AGY_CLI_OSC7501=on`, then reads pane output through an auxiliary channel so raw OSC 7501 status reports also work with tmux 3.8 and earlier.
+
+- **Antigravity CLI:** alerts only for `blocked`, `done`, and `error`, including the OSC 7501 `kind` and decoded `msg` reason when provided.
+- **Claude Code:** attach [the hook helper](tools/hanter-claude-hook.py) to `PermissionRequest`, `Notification`, `PreCompact`, and `Stop`. It forwards the permission tool/command, notification message, compaction type, and final response preview as OSC 777 notifications. Replace the absolute path in `tools/claude-hooks-example.json` and merge it into `~/.claude/settings.json` or a project's `.claude/settings.json`. No separate tmux `allow-passthrough` setting is required.
+
+Alerts use the `Agent task alerts` channel; tapping one returns to its SSH tab. Allow notifications on Android 13 or newer.
 
 ## Requirements
 

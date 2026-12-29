@@ -22,6 +22,21 @@ class AppStrings {
     lateinit var notifChannelDesc: String
     lateinit var notifTitle: String
     lateinit var notifText: (sshCount: Int, sftpCount: Int) -> String
+    lateinit var agentChannelName: String
+    lateinit var agentChannelDesc: String
+    lateinit var agentTitlePermissionRequest: String
+    lateinit var agentTitleNotification: String
+    lateinit var agentTitlePreCompact: String
+    lateinit var agentTitleStop: String
+    lateinit var agentTitleBlocked: String
+    lateinit var agentTitleDone: String
+    lateinit var agentTitleError: String
+    lateinit var agentReasonPermission: String
+    lateinit var agentReasonQuestion: String
+    lateinit var agentReasonAuth: String
+    lateinit var agentReasonBlocked: String
+    lateinit var agentReasonDone: String
+    lateinit var agentReasonError: String
     lateinit var workspaceHomeCd: String
     lateinit var addTabTitle: String
     lateinit var addTabSubtitle: String
@@ -412,6 +427,21 @@ val KoreanStrings = AppStrings().apply {
                 else -> "열린 SFTP 세션 ${sftp}개의 연결을 유지합니다."
             }
         }
+        agentChannelName = "에이전트 작업 알림"
+        agentChannelDesc = "Antigravity·Claude Code 작업 완료, 입력 대기, 오류를 알립니다."
+        agentTitlePermissionRequest = "권한 요청"
+        agentTitleNotification = "알림"
+        agentTitlePreCompact = "컨텍스트 압축"
+        agentTitleStop = "작업 완료"
+        agentTitleBlocked = "입력이 필요합니다"
+        agentTitleDone = "작업 완료"
+        agentTitleError = "작업 오류"
+        agentReasonPermission = "권한 승인이 필요합니다."
+        agentReasonQuestion = "질문에 답변이 필요합니다."
+        agentReasonAuth = "인증이 필요합니다."
+        agentReasonBlocked = "에이전트가 입력이나 승인을 기다리고 있습니다."
+        agentReasonDone = "에이전트 작업이 완료되었습니다."
+        agentReasonError = "에이전트 작업 중 오류가 발생했습니다."
         workspaceHomeCd = "스니펫과 호스트 설정"
         addTabTitle = "탭 추가"
         addTabSubtitle = "새 터미널이나 SFTP 파일 브라우저를 탭으로 엽니다"
@@ -809,6 +839,21 @@ val EnglishStrings = AppStrings().apply {
                 else -> "Keeping $sftp open SFTP session(s) connected."
             }
         }
+        agentChannelName = "Agent task alerts"
+        agentChannelDesc = "Alerts for Antigravity and Claude Code completion, input requests, and errors."
+        agentTitlePermissionRequest = "Permission requested"
+        agentTitleNotification = "Notification"
+        agentTitlePreCompact = "Context compaction"
+        agentTitleStop = "Task complete"
+        agentTitleBlocked = "Input required"
+        agentTitleDone = "Task complete"
+        agentTitleError = "Task error"
+        agentReasonPermission = "Permission approval is required."
+        agentReasonQuestion = "The agent is waiting for an answer."
+        agentReasonAuth = "Authentication is required."
+        agentReasonBlocked = "The agent is waiting for input or approval."
+        agentReasonDone = "The agent task has completed."
+        agentReasonError = "The agent encountered an error."
         workspaceHomeCd = "Snippets and host settings"
         addTabTitle = "Add Tab"
         addTabSubtitle = "Open a new terminal or SFTP browser tab"

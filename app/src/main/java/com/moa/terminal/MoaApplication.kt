@@ -19,6 +19,7 @@ class MoaApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AgentNotificationCenter.ensureChannel(this)
         // Clean up any leftover preview cache files from previously terminated sessions.
         Thread({
             runCatching {
