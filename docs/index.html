@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EL-SOL (엘솔) — HANTER</title>
+  <meta name="description" content="EL-SOL (엘솔) 공식 페이지. Tailscale과 tmux 환경을 위한 Android SSH/SFTP 터미널 워크스페이스 HANTER." />
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #171e26;
+      --border: #273240;
+      --text: #e6edf3;
+      --muted: #9aa7b4;
+      --accent: #4fa3ff;
+      --accent-hover: #74b8ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 40px 20px 64px;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 24px;
+      margin-bottom: 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+    .brand span {
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 1rem;
+      margin-left: 6px;
+    }
+    nav a {
+      color: var(--accent);
+      text-decoration: none;
+      margin-left: 16px;
+      font-size: 0.95rem;
+    }
+    nav a:hover { color: var(--accent-hover); text-decoration: underline; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.9rem;
+      letter-spacing: -0.01em;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.2rem;
+    }
+    p { margin: 0 0 12px; color: var(--text); }
+    .subtitle { color: var(--muted); margin-bottom: 20px; }
+    ul { margin: 0; padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { color: var(--accent-hover); text-decoration: underline; }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .btn {
+      display: inline-block;
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #1d2732;
+      color: var(--text);
+      font-size: 0.95rem;
+      text-decoration: none;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent-hover); text-decoration: none; }
+    .btn.primary {
+      background: #1d4e89;
+      border-color: #2f6db5;
+      color: #fff;
+    }
+    footer {
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">EL-SOL <span>엘솔</span></div>
+      <nav>
+        <a href="privacy.html">개인정보 처리방침</a>
+        <a href="privacy-en.html">Privacy Policy (EN)</a>
+      </nav>
+    </header>
+
+    <section class="card">
+      <h1>HANTER (한털)</h1>
+      <p class="subtitle">Tailscale과 tmux 환경을 위한 Android SSH/SFTP 터미널 워크스페이스</p>
+      <p>
+        <strong>EL-SOL (엘솔)</strong>이 개발·운영하는 <strong>HANTER</strong>는 사용자가 직접 관리하는 원격 서버에
+        안전하게 접속하고 작업할 수 있도록 설계된 로컬 Android 앱입니다. 별도의 클라우드 계정, 광고, 분석·추적 SDK 없이 동작합니다.
+      </p>
+      <ul>
+        <li>저장된 SSH/SFTP 호스트 및 재사용 가능한 터미널 스니펫</li>
+        <li>다중 터미널 탭 및 SFTP 탭 지원</li>
+        <li>UTF-8, 한글/동아시아 전각 문자, 이모지, 256/트루 컬러 지원</li>
+        <li>Android Keystore(AES-256-GCM) 기반 비밀번호 암호화 및 SSH 호스트 키 고정(TOFU)</li>
+        <li>터치 친화적 tmux 제어 및 SFTP 파일 탐색·전송·편집·미리보기</li>
+        <li>한국어 / 영어 UI 지원</li>
+      </ul>
+      <div class="links">
+        <a class="btn primary" href="privacy.html">개인정보 처리방침 (한국어)</a>
+        <a class="btn" href="privacy-en.html">Privacy Policy (English)</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>About EL-SOL (엘솔)</h2>
+      <p>
+        EL-SOL develops practical mobile developer tools focused on privacy, local-first security, and reliable remote workflows.
+      </p>
+      <p>
+        <strong>HANTER</strong> is an Android SSH/SFTP terminal workspace designed for <strong>Tailscale</strong> and <strong>tmux</strong> environments.
+        All credentials and settings remain encrypted locally on your device.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>문의 / Contact</h2>
+      <p>개발자(조직): <strong>엘솔 (EL-SOL)</strong></p>
+      <p>이메일(Email): <a href="mailto:el2sol.hanter@gmail.com">el2sol.hanter@gmail.com</a></p>
+    </section>
+
+    <footer>
+      © 2026 EL-SOL (엘솔). All rights reserved.
+    </footer>
+  </div>
+</body>
+</html>
