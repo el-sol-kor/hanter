@@ -36,7 +36,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.moa.terminal"
+        applicationId = "com.elsol.hanter"
         minSdk = 26
         targetSdk = 37
         versionCode = 46

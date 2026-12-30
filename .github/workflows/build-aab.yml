@@ -1,0 +1,69 @@
+name: Build Signed AAB (Play Store)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  bundle-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.HANTER_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.HANTER_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.HANTER_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.HANTER_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing signing secrets. Add HANTER_UPLOAD_KEYSTORE_BASE64, HANTER_UPLOAD_STORE_PASSWORD, HANTER_UPLOAD_KEY_ALIAS, and HANTER_UPLOAD_KEY_PASSWORD in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform 37 and build-tools 37.0.0
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-37" "build-tools;37.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode upload keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.HANTER_UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/upload-keystore.jks"
+          echo "HANTER_UPLOAD_STORE_FILE=$RUNNER_TEMP/upload-keystore.jks" >> "$GITHUB_ENV"
+
+      - name: Build signed release AAB
+        env:
+          HANTER_UPLOAD_STORE_PASSWORD: ${{ secrets.HANTER_UPLOAD_STORE_PASSWORD }}
+          HANTER_UPLOAD_KEY_ALIAS: ${{ secrets.HANTER_UPLOAD_KEY_ALIAS }}
+          HANTER_UPLOAD_KEY_PASSWORD: ${{ secrets.HANTER_UPLOAD_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease --no-daemon
+
+      - name: Upload AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hanter-release-aab
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload-keystore.jks"
