@@ -134,6 +134,9 @@ class AppStrings {
     lateinit var optionWakeLock1h: String
     lateinit var optionWakeLockUnlimited: String
     lateinit var optionWakeLockDesc: String
+    lateinit var guideSectionTitle: String
+    lateinit var guideHomeHint: String
+    lateinit var guideTabsHint: String
     lateinit var privacySectionTitle: String
     lateinit var privacyLoadFailed: String
     lateinit var connectingSsh: String
@@ -528,9 +531,9 @@ val KoreanStrings = AppStrings().apply {
         msgHostAddressChangedPinReset = "주소가 변경되어 저장된 SSH 호스트 키를 초기화했습니다. 다음 접속 때 새 키를 저장합니다."
         msgHostKeyCleared = "저장된 호스트 키를 초기화했습니다. 다음 접속 때 서버 키를 새로 신뢰합니다."
         msgPasswordEncryptFailed = "기기 보안 저장소 오류로 이 호스트의 비밀번호는 비운 채 저장했습니다. 기존 다른 호스트의 비밀번호는 그대로 유지됩니다."
-        optionsAndPrivacyButton = "옵션 및 개인정보 처리방침"
-        optionsAndPrivacyTitle = "옵션 및 개인정보 처리방침"
-        optionsAndPrivacyCloseCd = "옵션 및 개인정보 처리방침 닫기"
+        optionsAndPrivacyButton = "옵션 · 기능 설명 · 개인정보 처리방침"
+        optionsAndPrivacyTitle = "옵션 · 기능 설명 · 개인정보 처리방침"
+        optionsAndPrivacyCloseCd = "옵션, 기능 설명 및 개인정보 처리방침 닫기"
         optionsSectionTitle = "앱 옵션"
         optionLanguageLabel = "언어"
         optionLanguageKo = "한국어"
@@ -539,6 +542,9 @@ val KoreanStrings = AppStrings().apply {
         optionWakeLock1h = "1시간 (기본)"
         optionWakeLockUnlimited = "무기한"
         optionWakeLockDesc = "SFTP 전송이 1시간을 초과할 것으로 예상되면 앱이 자동으로 타임아웃을 늘리고, 완료 후 기본값으로 되돌립니다."
+        guideSectionTitle = "기능 설명"
+        guideHomeHint = "왼쪽 위의 ~/ 아이콘은 스니펫과 호스트 설정을 관리하는 홈 화면으로 돌아가는 버튼입니다."
+        guideTabsHint = "탭을 길게 누른 채 드래그해 휴지통에 놓으면 탭이 닫히고, 이름 바꾸기 칸에 놓으면 탭 이름을 바꿀 수 있습니다."
         privacySectionTitle = "개인정보 처리방침"
         privacyLoadFailed = "개인정보 처리방침을 불러오지 못했습니다."
         connectingSsh = "SSH 연결 중…"
@@ -940,9 +946,9 @@ val EnglishStrings = AppStrings().apply {
         msgHostAddressChangedPinReset = "Host address changed; stored SSH host key was reset and will be pinned on next connect."
         msgHostKeyCleared = "Stored host key cleared. The server key will be trusted on next connect."
         msgPasswordEncryptFailed = "Device keystore error: this host's password was saved blank. Other saved hosts' passwords were preserved."
-        optionsAndPrivacyButton = "Options & Privacy Policy"
-        optionsAndPrivacyTitle = "Options & Privacy Policy"
-        optionsAndPrivacyCloseCd = "Close Options & Privacy Policy"
+        optionsAndPrivacyButton = "Options · User Guide · Privacy Policy"
+        optionsAndPrivacyTitle = "Options · User Guide · Privacy Policy"
+        optionsAndPrivacyCloseCd = "Close Options, User Guide & Privacy Policy"
         optionsSectionTitle = "Options"
         optionLanguageLabel = "Language"
         optionLanguageKo = "한국어"
@@ -951,6 +957,9 @@ val EnglishStrings = AppStrings().apply {
         optionWakeLock1h = "1 hour (default)"
         optionWakeLockUnlimited = "Unlimited"
         optionWakeLockDesc = "If an SFTP transfer is estimated to take over 1 hour, the timeout extends automatically and resets when finished."
+        guideSectionTitle = "User Guide"
+        guideHomeHint = "The ~/ icon at the top left returns to the home screen for snippets and host settings."
+        guideTabsHint = "Press and hold a tab and drag it onto the trash to close it, or onto the rename target to rename it."
         privacySectionTitle = "Privacy Policy"
         privacyLoadFailed = "Failed to load privacy policy."
         connectingSsh = "Connecting SSH…"

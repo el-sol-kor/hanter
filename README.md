@@ -2,7 +2,7 @@
 
 # HANTER for Android
 
-HANTER is an Android SSH/SFTP terminal workspace designed specifically for **Tailscale connections** and **tmux environments**. This source archive contains version 1.1.40 (versionCode 46).
+HANTER is an Android SSH/SFTP terminal workspace designed specifically for **Tailscale connections** and **tmux environments**. This source archive contains version 1.1.41 (versionCode 47).
 
 ## Features
 

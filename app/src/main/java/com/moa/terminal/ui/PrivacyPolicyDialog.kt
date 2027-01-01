@@ -40,8 +40,8 @@ import com.moa.terminal.R
 import com.moa.terminal.data.AppLanguage
 
 /**
- * Options & Privacy Policy dialog. Places language and WakeLock timeout options at the top of the
- * scrollable body, followed by the full localized privacy policy text.
+ * Options, user guide, and privacy policy dialog. Places language and WakeLock timeout options at
+ * the top of the scrollable body, followed by the guide and the full localized privacy policy text.
  */
 @Composable
 fun PrivacyPolicyDialog(vm: MoaViewModel, onDismiss: () -> Unit) {
@@ -126,6 +126,31 @@ fun PrivacyPolicyDialog(vm: MoaViewModel, onDismiss: () -> Unit) {
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(s.optionWakeLockDesc, color = MoaFaint, fontSize = 11.sp, lineHeight = 16.sp)
+                        }
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    HorizontalDivider(color = MoaBorder)
+                    Spacer(Modifier.height(16.dp))
+
+                    // --- User guide section ---
+                    Text(
+                        s.guideSectionTitle,
+                        color = MoaTealBright,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MoaPanel,
+                        border = BorderStroke(1.dp, MoaBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(s.guideHomeHint, color = MoaMuted, fontSize = 13.sp, lineHeight = 20.sp)
+                            Spacer(Modifier.height(12.dp))
+                            Text(s.guideTabsHint, color = MoaMuted, fontSize = 13.sp, lineHeight = 20.sp)
                         }
                     }
 

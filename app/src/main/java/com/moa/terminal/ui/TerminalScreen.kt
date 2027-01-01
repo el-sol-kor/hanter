@@ -605,7 +605,7 @@ private fun TerminalBottomBar(
                     KeyChip("End", enabled = connected) { onKey(KeyEvent.KEYCODE_MOVE_END) }
                     KeyChip("PgUp", enabled = connected) { onKey(KeyEvent.KEYCODE_PAGE_UP) }
                     KeyChip("PgDn", enabled = connected) { onKey(KeyEvent.KEYCODE_PAGE_DOWN) }
-                    KeyChip("⌫", enabled = connected) { onKey(KeyEvent.KEYCODE_DEL) }
+                    KeyChip("⌫", enabled = connected, repeatOnHold = true) { onKey(KeyEvent.KEYCODE_DEL) }
                     if (ctrlArmed || altArmed) {
                         Text(
                             s.oneShotModifier(ctrlArmed, altArmed),

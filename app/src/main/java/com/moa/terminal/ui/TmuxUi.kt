@@ -42,7 +42,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -83,7 +82,6 @@ private fun sendTmuxKeys(vm: MoaViewModel, session: TerminalSession, keys: Strin
 @Composable
 fun TmuxControlSheet(vm: MoaViewModel, session: TerminalSession, onDismiss: () -> Unit) {
     val s = LocalStrings.current
-    val wideIntro = LocalConfiguration.current.screenWidthDp >= 800
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var renameOpen by remember { mutableStateOf(false) }
     var commandOpen by remember { mutableStateOf(false) }
@@ -148,11 +146,9 @@ fun TmuxControlSheet(vm: MoaViewModel, session: TerminalSession, onDismiss: () -
         ) {
             Text(
                 s.tmuxSheetIntro,
-                color = MoaText,
-                fontSize = if (wideIntro) 10.5.sp else 9.5.sp,
-                lineHeight = 16.sp,
-                maxLines = 1,
-                softWrap = false,
+                color = MoaMuted,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
             )
             Spacer(Modifier.height(14.dp))

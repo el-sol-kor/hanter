@@ -12,8 +12,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,21 +97,28 @@ class AppSmokeTest {
         assertEquals(0, rule.onAllNodesWithContentDescription("설정").fetchSemanticsNodes().size)
         rule.onNodeWithTag("privacy-policy-button").performClick()
         rule.waitForIdle()
-        rule.onAllNodesWithText("옵션 및 개인정보 처리방침").onFirst().assertIsDisplayed()
-        rule.onAllNodesWithText("개발자는 사용자 계정", substring = true).onFirst().assertIsDisplayed()
+        rule.onAllNodesWithText("옵션 · 기능 설명 · 개인정보 처리방침").onFirst().assertIsDisplayed()
+        rule.onAllNodesWithText("앱 옵션").onFirst().assertIsDisplayed()
+        val optionsTop = rule.onNodeWithText("앱 옵션").fetchSemanticsNode().boundsInRoot.top
+        val guideTop = rule.onNodeWithText("기능 설명").fetchSemanticsNode().boundsInRoot.top
+        val privacyTop = rule.onNodeWithText("개인정보 처리방침").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("options, guide and privacy must appear in that order", optionsTop < guideTop && guideTop < privacyTop)
         rule.onNodeWithTag("option-wakelock-unlimited").performClick()
         rule.waitForIdle()
         val vm = (rule.activity.application as MoaApplication).workspaceViewModel
         assertEquals(true, vm.settings.unlimitedWakeLock)
         rule.onNodeWithTag("option-lang-en").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Options & Privacy Policy").assertIsDisplayed()
+        rule.onAllNodesWithText("Options · User Guide · Privacy Policy").onFirst().assertIsDisplayed()
         rule.onNodeWithTag("option-lang-ko").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("option-wakelock-1h").performClick()
         rule.waitForIdle()
         assertEquals(false, vm.settings.unlimitedWakeLock)
-        rule.onNodeWithContentDescription("옵션 및 개인정보 처리방침 닫기").performClick()
+        rule.onAllNodesWithText("왼쪽 위의 ~/ 아이콘", substring = true).onFirst().performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("휴지통에 놓으면", substring = true).onFirst().performScrollTo().assertIsDisplayed()
+        rule.onAllNodesWithText("개발자는 사용자 계정", substring = true).onFirst().performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("옵션, 기능 설명 및 개인정보 처리방침 닫기").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("스니펫 추가").assertIsDisplayed()
     }

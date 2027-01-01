@@ -39,8 +39,8 @@ android {
         applicationId = "com.elsol.hanter"
         minSdk = 26
         targetSdk = 37
-        versionCode = 46
-        versionName = "1.1.40"
+        versionCode = 47
+        versionName = "1.1.41"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
