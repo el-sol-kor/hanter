@@ -14,7 +14,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import com.moa.terminal.data.HostConfig
+import com.moa.terminal.terminal.TerminalEmulator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -148,6 +151,34 @@ class AppSmokeTest {
         rule.onNodeWithTag("option-tmux-bridge-off").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(false, vm.settings.tmuxNotificationBridgeEnabled)
+    }
+
+    @Test
+    fun selectingTerminalTabClearsPendingAgentAlertBlink() {
+        rule.waitForIdle()
+        val vm = (rule.activity.application as MoaApplication).workspaceViewModel
+        val session = TerminalSession(
+            id = "agent-alert-blink-test",
+            host = HostConfig(
+                name = "Aurora Lab",
+                address = "127.0.0.1",
+                port = 26379,
+                username = "nova",
+                password = ""
+            ),
+            title = "agent",
+            command = "",
+            emulator = TerminalEmulator(80, 24)
+        )
+        vm.workspaceTabs.add(session)
+        session.triggerAgentAlert()
+        assertTrue(session.agentAlertPending)
+
+        vm.selectTab(session.id)
+        assertFalse(session.agentAlertPending)
+
+        vm.goHome()
+        vm.closeWorkspaceTab(session)
     }
 
     @Test

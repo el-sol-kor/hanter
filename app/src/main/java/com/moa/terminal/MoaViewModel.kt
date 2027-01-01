@@ -73,6 +73,17 @@ class TerminalSession(
     var lastAgentReason: String? = null
     var lastClaudeAlertKey: String? = null
     var lastClaudeAlertAt: Long = 0L
+    /** True after an agent alert until the user selects this tab (or its system notification). */
+    var agentAlertPending by mutableStateOf(false)
+        private set
+
+    fun triggerAgentAlert() {
+        agentAlertPending = true
+    }
+
+    fun clearAgentAlert() {
+        agentAlertPending = false
+    }
 }
 
 class SftpTab(
@@ -469,6 +480,7 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
                 getApplication(), session.id, session.title,
                 "Antigravity · $event", signal.reason ?: fallback
             )
+            session.triggerAgentAlert()
             return
         }
         val event = when (signal.kind) {
@@ -492,6 +504,7 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
             getApplication(), session.id, session.title,
             "Claude Code · $event", signal.reason ?: fallback
         )
+        session.triggerAgentAlert()
     }
 
     private fun openTailscaleBrowser(url: String) {
@@ -602,6 +615,7 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
     fun selectTab(id: String) {
         val tab = workspaceTabs.firstOrNull { it.id == id } ?: return
         AgentNotificationCenter.cancel(getApplication(), tab.id)
+        if (tab is TerminalSession) tab.clearAgentAlert()
         activeTabId = tab.id
         destination = when (tab) {
             is SftpTab -> MainDestination.SFTP

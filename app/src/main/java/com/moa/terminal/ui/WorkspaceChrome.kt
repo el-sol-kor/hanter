@@ -1,5 +1,8 @@
 package com.moa.terminal.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -85,6 +89,7 @@ import com.moa.terminal.TabConnectionState
 import com.moa.terminal.TerminalSession
 import com.moa.terminal.WorkspaceTab
 import com.moa.terminal.data.HostConfig
+import kotlinx.coroutines.isActive
 import kotlin.math.roundToInt
 
 /**
@@ -175,6 +180,43 @@ private fun WorkspaceTabStrip(
                 val isDropTarget = drag.hoverTargetId == tab.id
                 val coordsRef = remember(tab.id) { arrayOfNulls<LayoutCoordinates>(1) }
                 val accent = workspaceTabAccent(tab)
+                val alertPending = (tab as? TerminalSession)?.agentAlertPending == true
+                val alertPulse = remember(tab.id) { Animatable(0f) }
+                LaunchedEffect(tab.id, alertPending) {
+                    alertPulse.snapTo(0f)
+                    if (!alertPending) return@LaunchedEffect
+                    while (isActive) {
+                        alertPulse.animateTo(
+                            1f,
+                            animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing)
+                        )
+                        alertPulse.animateTo(
+                            0f,
+                            animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing)
+                        )
+                    }
+                }
+                val alertLevel = if (alertPending) alertPulse.value else 0f
+                val baseColor = when {
+                    isDropTarget -> MoaTeal.copy(alpha = 0.18f)
+                    selected -> MoaSurfaceHigh
+                    else -> MoaSurface
+                }
+                val baseBorderColor = when {
+                    isDropTarget -> MoaTealBright
+                    selected -> accent.copy(alpha = 0.85f)
+                    else -> MoaBorder
+                }
+                val tabColor = if (alertPending && !isDropTarget) {
+                    lerp(baseColor, MoaTeal, 0.10f * alertLevel)
+                } else {
+                    baseColor
+                }
+                val tabBorderColor = if (alertPending && !isDropTarget) {
+                    lerp(baseBorderColor, MoaTealBright, 0.65f * alertLevel)
+                } else {
+                    baseBorderColor
+                }
                 Surface(
                     modifier = Modifier
                         .height(32.dp)
@@ -222,11 +264,8 @@ private fun WorkspaceTabStrip(
                         .clickable { if (!drag.dragging) onSelect(tab.id) }
                         .testTag("workspace-tab-${tab.id}"),
                     shape = RoundedCornerShape(10.dp),
-                    color = if (isDropTarget) MoaTeal.copy(alpha = 0.18f) else if (selected) MoaSurfaceHigh else MoaSurface,
-                    border = BorderStroke(
-                        if (isDropTarget) 2.dp else 1.dp,
-                        if (isDropTarget) MoaTealBright else if (selected) accent.copy(alpha = 0.85f) else MoaBorder
-                    )
+                    color = tabColor,
+                    border = BorderStroke(if (isDropTarget) 2.dp else 1.dp, tabBorderColor)
                 ) {
                     Row(Modifier.padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(7.dp).clip(CircleShape).background(accent))
