@@ -133,7 +133,9 @@ class AppSmokeTest {
         rule.onNodeWithText("tmux 알림 브리지 실행 (beta)").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("option-tmux-bridge-on").performScrollTo().performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("OSC 7501", substring = true).assertIsDisplayed()
+        // "OSC 7501" also appears in the option description behind the dialog; this phrase is
+        // unique to the confirmation warning.
+        rule.onNodeWithText("pipe-pane", substring = true).assertIsDisplayed()
         assertEquals(false, vm.settings.tmuxNotificationBridgeEnabled)
         rule.onNodeWithText("취소").performClick()
         rule.waitForIdle()
