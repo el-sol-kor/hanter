@@ -11,7 +11,9 @@ import com.moa.terminal.terminal.AgentSignal
 import com.moa.terminal.terminal.AgentOscStreamParser
 import java.io.IOException
 import java.io.InputStreamReader
+import java.io.OutputStream
 import java.nio.charset.CodingErrorAction
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
@@ -48,9 +50,10 @@ class SshShellSession(
 ) {
     private val stateLock = Any()
     private val writeLock = Any()
-    @Volatile private var notifyBridgeStarted = false
-    @Volatile private var notifyReader: ChannelExec? = null
-    @Volatile private var notifyWatcher: ChannelExec? = null
+    private val notifyBridgeLock = Any()
+    private var notifyBridgeStarted = false
+    @Volatile private var notifyBridge: ChannelExec? = null
+    @Volatile private var notifyBridgeInput: OutputStream? = null
     /** Session named by a snippet such as "tmux attach -t work"; used only for read-only queries. */
     private val tmuxSessionHint: String? = Regex("""\btmux\b[^\r\n]*?\s-t\s*([A-Za-z0-9_.-]+)""")
         .find(initialCommand.orEmpty())?.groupValues?.getOrNull(1)
@@ -164,6 +167,7 @@ class SshShellSession(
                 status = runCatching { localChannel.exitStatus }.getOrDefault(-1)
             }
             established = false
+            stopTmuxNotificationBridge(600L)
             runCatching { localChannel.disconnect() }
             runCatching { localSession.disconnect() }
             if (status >= 0) {
@@ -174,6 +178,9 @@ class SshShellSession(
         } catch (t: Throwable) {
             val wasEstablished = established
             val manual = closing
+            if (localSession?.isConnected == true) {
+                stopTmuxNotificationBridge(400L)
+            }
             runCatching { localChannel?.disconnect() }
             runCatching { localSession?.disconnect() }
             established = false
@@ -302,27 +309,52 @@ class SshShellSession(
     }
 
     /**
-     * tmux releases through 3.8 consume OSC 7501 themselves. pipe-pane taps each pane's raw
-     * output before tmux parses it. Writers append to a per-connection FIFO; when HANTER
-     * disconnects, its reader closes and writers stop on their next write. New windows/panes
-     * are attached by a one-second watcher, without sending anything to a shell.
+     * tmux releases through 3.8 consume OSC 7501 themselves. pipe-pane -o taps each pane's raw
+     * output before tmux parses it without restarting existing pipes. A single exec channel owns
+     * the FIFO lifecycle: it creates and opens a read-write descriptor before starting the reader
+     * and watcher, so readers never exit on spurious EOF and writers never block or turn the path
+     * into a regular file. Closing stdin (or sending "q\n") triggers the shell trap to stop the
+     * watcher and reader, detach every pane attached by this bridge, and delete the FIFO.
      */
     private fun startTmuxNotificationBridge(localSession: Session, sessionName: String) {
-        if (notifyBridgeStarted || closing) return
-        notifyBridgeStarted = true
-        val fifo = "/tmp/hanter-agent-notify-$diagnosticId.fifo"
-        thread(start = true, isDaemon = true, name = "moa-tmux-notify-read-$diagnosticId") {
+        synchronized(notifyBridgeLock) {
+            if (notifyBridgeStarted || closing) return
+            notifyBridgeStarted = true
+        }
+        val suffix = UUID.randomUUID().toString().replace("-", "").take(8)
+        val fifo = buildTmuxBridgeFifoPath(diagnosticId, suffix)
+        thread(start = true, isDaemon = true, name = "moa-tmux-notify-$diagnosticId") {
+            var ch: ChannelExec? = null
+            var stdinStream: OutputStream? = null
             try {
-                val command = "umask 077; f='$fifo'; if [ ! -p \"\$f\" ]; then mkfifo \"\$f\"; fi; exec cat \"\$f\""
-                val ch = localSession.openChannel("exec") as ChannelExec
-                ch.setCommand(command)
+                ch = localSession.openChannel("exec") as ChannelExec
+                ch.setCommand(buildTmuxBridgeCommand(sessionName, fifo))
                 val input = ch.inputStream
+                val out = ch.outputStream
+                stdinStream = out
                 ch.connect(2_500)
-                notifyReader = ch
+                val cancelledWhileConnecting = synchronized(notifyBridgeLock) {
+                    if (closing) {
+                        true
+                    } else {
+                        notifyBridge = ch
+                        notifyBridgeInput = out
+                        false
+                    }
+                }
+                if (cancelledWhileConnecting) {
+                    runCatching {
+                        out.write("q\n".toByteArray(Charsets.UTF_8))
+                        out.flush()
+                        out.close()
+                    }
+                    waitForChannelClose(ch, 500L)
+                    return@thread
+                }
                 val parser = AgentOscStreamParser()
                 val decoder = Charsets.UTF_8.newDecoder()
-                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE)
-                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPLACE)
+                    .onMalformedInput(CodingErrorAction.REPLACE)
+                    .onUnmappableCharacter(CodingErrorAction.REPLACE)
                 val reader = InputStreamReader(input, decoder)
                 val buffer = CharArray(4096)
                 while (!closing) {
@@ -333,21 +365,46 @@ class SshShellSession(
                     }
                 }
             } catch (_: Throwable) {
+            } finally {
+                synchronized(notifyBridgeLock) {
+                    if (notifyBridge === ch) notifyBridge = null
+                    if (notifyBridgeInput === stdinStream) notifyBridgeInput = null
+                }
+                runCatching { stdinStream?.close() }
+                runCatching { ch?.disconnect() }
             }
         }
-        thread(start = true, isDaemon = true, name = "moa-tmux-notify-watch-$diagnosticId") {
+    }
+
+    private fun stopTmuxNotificationBridge(waitMs: Long = 600L) {
+        val ch: ChannelExec?
+        val stdinStream: OutputStream?
+        synchronized(notifyBridgeLock) {
+            ch = notifyBridge
+            stdinStream = notifyBridgeInput
+            notifyBridge = null
+            notifyBridgeInput = null
+        }
+        if (stdinStream != null) {
+            runCatching {
+                stdinStream.write("q\n".toByteArray(Charsets.UTF_8))
+                stdinStream.flush()
+                stdinStream.close()
+            }
+        }
+        if (ch != null) {
+            waitForChannelClose(ch, waitMs)
+            runCatching { ch.disconnect() }
+        }
+    }
+
+    private fun waitForChannelClose(ch: ChannelExec, waitMs: Long) {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs.coerceAtLeast(0L))
+        while (!ch.isClosed && System.nanoTime() < deadline) {
             try {
-                val command = "PATH=\"\$PATH:/opt/homebrew/bin:/usr/local/bin:/opt/local/bin\"; export PATH; " +
-                    "while :; do tmux list-panes -s -t '$sessionName' -F '#{pane_id}' 2>/dev/null | " +
-                    "while IFS= read -r p; do tmux pipe-pane -O -t \"\$p\" \"cat > '$fifo'\" 2>/dev/null; done; sleep 1; done"
-                val ch = localSession.openChannel("exec") as ChannelExec
-                ch.setCommand(command)
-                val input = ch.inputStream
-                ch.connect(2_500)
-                notifyWatcher = ch
-                val buf = ByteArray(256)
-                while (!closing && input.read(buf) >= 0) { /* discard pipe-pane errors */ }
-            } catch (_: Throwable) {
+                Thread.sleep(20)
+            } catch (_: InterruptedException) {
+                break
             }
         }
     }
@@ -464,10 +521,6 @@ class SshShellSession(
 
     fun disconnect() {
         closing = true
-        runCatching { notifyReader?.disconnect() }
-        runCatching { notifyWatcher?.disconnect() }
-        notifyReader = null
-        notifyWatcher = null
         resizeGeneration++
         resizeScheduler.shutdownNow()
         ioExecutor.shutdownNow()
@@ -478,6 +531,7 @@ class SshShellSession(
             ch = channel
         }
         thread(start = true, isDaemon = true, name = "moa-ssh-close") {
+            stopTmuxNotificationBridge(600L)
             runCatching { ch?.disconnect() }
             runCatching { s?.disconnect() }
         }
@@ -508,8 +562,72 @@ class SshShellSession(
         return "terminal input \"$shown\""
     }
 
-    private companion object {
+    internal companion object {
         const val RESIZE_SETTLE_MS = 140L
+
+        internal fun sanitizeBridgeToken(raw: String): String =
+            raw.replace(Regex("[^A-Za-z0-9_.-]"), "_").ifBlank { "sess" }
+
+        internal fun buildTmuxBridgeFifoPath(diagnosticId: String, uniqueSuffix: String): String =
+            "/tmp/hanter-agent-notify-${sanitizeBridgeToken(diagnosticId)}-${sanitizeBridgeToken(uniqueSuffix)}.fifo"
+
+        internal fun buildTmuxBridgeCommand(sessionName: String, fifoPath: String): String {
+            val safeSession = sanitizeBridgeToken(sessionName)
+            val safeFifo = fifoPath.replace(Regex("[^A-Za-z0-9_./-]"), "_")
+            val script = listOf(
+                "PATH=\"\$PATH:/opt/homebrew/bin:/usr/local/bin:/opt/local/bin\"; export PATH",
+                "umask 077",
+                "s=\$1",
+                "f=\$2",
+                "pf=\"\${f}.panes\"",
+                "parent_pid=\$\$",
+                "watcher_pid=\"\"",
+                "cat_pid=\"\"",
+                "cleaned=0",
+                "cleanup() {",
+                "  [ \"\$cleaned\" = \"1\" ] && return",
+                "  cleaned=1",
+                "  if [ -n \"\$watcher_pid\" ]; then kill \"\$watcher_pid\" 2>/dev/null; fi",
+                "  if [ -n \"\$cat_pid\" ]; then kill \"\$cat_pid\" 2>/dev/null; fi",
+                "  exec 3>&- 2>/dev/null",
+                "  if [ -f \"\$pf\" ]; then",
+                "    sort -u \"\$pf\" 2>/dev/null | while IFS= read -r p; do",
+                "      [ -n \"\$p\" ] && tmux pipe-pane -t \"\$p\" 2>/dev/null",
+                "    done",
+                "  fi",
+                "  rm -f \"\$f\" \"\$pf\"",
+                "}",
+                "trap \"cleanup\" EXIT",
+                "trap \"cleanup; exit 0\" INT TERM HUP PIPE",
+                "rm -f \"\$f\" \"\$pf\"",
+                "mkfifo \"\$f\" || exit 1",
+                "exec 3<>\"\$f\" || exit 1",
+                "cat <&3 3>&- 2>/dev/null &",
+                "cat_pid=\$!",
+                "(",
+                "  sleep_pid=\"\"",
+                "  trap \"if [ -n \\\"\\\$sleep_pid\\\" ]; then kill \\\"\\\$sleep_pid\\\" 2>/dev/null; fi; exit 0\" INT TERM HUP",
+                "  while [ -p \"\$f\" ] && kill -0 \"\$parent_pid\" 2>/dev/null; do",
+                "    tmux list-panes -s -t \"\$s\" -F \"#{pane_id} #{pane_pipe}\" 2>/dev/null |",
+                "    while IFS=\" \" read -r p piped; do",
+                "      if [ \"\$piped\" != \"1\" ] && [ -p \"\$f\" ]; then",
+                "        if tmux pipe-pane -o -t \"\$p\" \"[ -p \$f ] && exec cat > \$f\" 2>/dev/null; then",
+                "          printf \"%s\\n\" \"\$p\" >> \"\$pf\"",
+                "        fi",
+                "      fi",
+                "    done",
+                "    sleep 2 &",
+                "    sleep_pid=\$!",
+                "    wait \"\$sleep_pid\" 2>/dev/null",
+                "    sleep_pid=\"\"",
+                "  done",
+                ") </dev/null >/dev/null 2>&1 3>&- &",
+                "watcher_pid=\$!",
+                "IFS= read -r _stop",
+                "cleanup"
+            ).joinToString("\n")
+            return "/bin/sh -c '$script' _ '$safeSession' '$safeFifo'"
+        }
     }
 
 }
