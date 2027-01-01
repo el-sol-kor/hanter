@@ -51,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -95,6 +96,7 @@ import com.moa.terminal.terminal.TmuxDividerAxis
 import com.moa.terminal.terminal.TmuxLayoutDetector
 import com.moa.terminal.terminal.tmuxRestoreTwoPaneCommand
 import com.moa.terminal.terminal.tmuxTwoPaneMatches
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.roundToInt
@@ -144,6 +146,29 @@ fun TerminalScreen(vm: MoaViewModel, wide: Boolean, imeVisible: Boolean) {
     var ctrlArmed by remember(active.id) { mutableStateOf(false) }
     var altArmed by remember(active.id) { mutableStateOf(false) }
     var tmuxOpen by remember(active.id) { mutableStateOf(false) }
+    var tmuxStatusDetected by remember(active.id) {
+        mutableStateOf(TmuxLayoutDetector.hasStatusBar(active.emulator.snapshot()))
+    }
+    val tmuxDetectTrigger = remember(active.id) { Channel<Unit>(Channel.CONFLATED) }
+    DisposableEffect(active.id, active.emulator) {
+        val listener: () -> Unit = { tmuxDetectTrigger.trySend(Unit) }
+        active.emulator.addChangeListener(listener)
+        tmuxDetectTrigger.trySend(Unit)
+        onDispose {
+            active.emulator.removeChangeListener(listener)
+        }
+    }
+    LaunchedEffect(active.id, active.emulator) {
+        for (unused in tmuxDetectTrigger) {
+            tmuxStatusDetected = TmuxLayoutDetector.hasStatusBar(active.emulator.snapshot())
+            delay(120L)
+        }
+    }
+    val showTmuxButton = active.state == TabConnectionState.CONNECTED &&
+        (active.tmuxGesturesEnabled || tmuxStatusDetected)
+    LaunchedEffect(showTmuxButton) {
+        if (!showTmuxButton) tmuxOpen = false
+    }
     var tmuxRestoreTarget by remember(active.id) { mutableStateOf<TmuxLayout?>(null) }
     var tmuxTargetDirty by remember(active.id) { mutableStateOf(false) }
     var tmuxCaptureRevision by remember(active.id) { mutableStateOf(0) }
@@ -452,6 +477,7 @@ fun TerminalScreen(vm: MoaViewModel, wide: Boolean, imeVisible: Boolean) {
         }
         TerminalBottomBar(
             connected = active.state == TabConnectionState.CONNECTED,
+            showTmux = showTmuxButton,
             imeVisible = imeVisible,
             ctrlArmed = ctrlArmed,
             altArmed = altArmed,
@@ -549,6 +575,7 @@ private fun ConnectionErrorPane(vm: MoaViewModel, session: TerminalSession) {
 @Composable
 private fun TerminalBottomBar(
     connected: Boolean,
+    showTmux: Boolean,
     imeVisible: Boolean,
     ctrlArmed: Boolean,
     altArmed: Boolean,
@@ -575,22 +602,24 @@ private fun TerminalBottomBar(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        modifier = Modifier.height(32.dp).width(48.dp).clip(RoundedCornerShape(9.dp)).clickable(onClick = onTmux),
-                        shape = RoundedCornerShape(9.dp),
-                        color = MoaTealDark,
-                        border = BorderStroke(1.dp, MoaTeal.copy(alpha = 0.75f))
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                "TMUX",
-                                color = MoaTealBright,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                modifier = Modifier.clearAndSetSemantics { contentDescription = s.tmuxMenuCd }
-                            )
+                    if (showTmux) {
+                        Surface(
+                            modifier = Modifier.height(32.dp).width(48.dp).clip(RoundedCornerShape(9.dp)).clickable(onClick = onTmux),
+                            shape = RoundedCornerShape(9.dp),
+                            color = MoaTealDark,
+                            border = BorderStroke(1.dp, MoaTeal.copy(alpha = 0.75f))
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    "tmux",
+                                    color = MoaTealBright,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    modifier = Modifier.clearAndSetSemantics { contentDescription = s.tmuxMenuCd }
+                                )
+                            }
                         }
                     }
                     KeyChip("Esc", enabled = connected) { onKey(KeyEvent.KEYCODE_ESCAPE) }

@@ -1,6 +1,7 @@
 package com.moa.terminal.terminal
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -129,5 +130,24 @@ class TmuxLayoutTest {
         assertEquals(2, layout.panes.size)
         assertEquals(TmuxPaneRect(0, 2, 29, 11), layout.panes[1])
         assertEquals(listOf(TmuxDirection.DOWN), layout.pathDirections(0, 1))
+    }
+
+    @Test
+    fun hasStatusBarDetectsTmuxBottomAndTopBarsWithoutMatchingPlainShellOrDividers() {
+        val plain = grid(40, 10)
+        "user@host ~ %".forEachIndexed { x, ch -> plain[4][x] = ch }
+        assertFalse(TmuxLayoutDetector.hasStatusBar(snapshot(plain, cursorRow = 4, cursorCol = 13)))
+
+        val dividerOnly = grid(40, 10)
+        for (col in 0 until 40) dividerOnly[5][col] = '─'
+        assertFalse(TmuxLayoutDetector.hasStatusBar(snapshot(dividerOnly, cursorRow = 2, cursorCol = 0)))
+
+        val bottomBar = grid(50, 12)
+        "[tmux] 0:zsh*  \"host.local\" 13:50 19-Dec-26".forEachIndexed { x, ch -> bottomBar[11][x] = ch }
+        assertTrue(TmuxLayoutDetector.hasStatusBar(snapshot(bottomBar, cursorRow = 2, cursorCol = 2)))
+
+        val topBar = grid(50, 12)
+        "[0] 0:bash*  \"host.local\" 22:30".forEachIndexed { x, ch -> topBar[0][x] = ch }
+        assertTrue(TmuxLayoutDetector.hasStatusBar(snapshot(topBar, cursorRow = 2, cursorCol = 2)))
     }
 }

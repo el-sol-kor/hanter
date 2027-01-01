@@ -158,6 +158,11 @@ object TmuxLayoutDetector {
     private val bracketedWindow = Regex("""\[[^\]\r\n]{1,40}]\s*\d+:[^\s]+""")
     private val plainWindow = Regex("""(^|\s)\d+:[^\s]+""")
 
+    /** True when the terminal currently draws a tmux status bar at the bottom (or top) row. */
+    fun hasStatusBar(snapshot: TerminalSnapshot): Boolean =
+        snapshot.cols >= 2 && snapshot.rows >= 2 &&
+            (looksLikeStatusRow(snapshot, snapshot.rows - 1) || looksLikeStatusRow(snapshot, 0))
+
     /**
      * Layout used by touch selection and divider dragging. Colored tmux borders are authoritative:
      * uncolored │/─ glyphs inside a bar graph must not split a pane into fake subpanes. Older or

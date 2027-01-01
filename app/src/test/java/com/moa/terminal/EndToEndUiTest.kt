@@ -358,12 +358,12 @@ class EndToEndUiTest {
         val density = rule.activity.resources.displayMetrics.density
         // Bottom controls are in ONE Esc/Ctrl row: icon-only TMUX at the left of Esc and the
         // fixed -/+ text-size icons plus icon-only keyboard at the far right.
-        rule.onNodeWithContentDescription("TMUX 메뉴").assertIsDisplayed()
+        rule.onNodeWithContentDescription("tmux 메뉴").assertIsDisplayed()
         rule.onNodeWithContentDescription("키보드").assertIsDisplayed()
         rule.onNodeWithContentDescription("글자 크기 줄이기").assertIsDisplayed()
         rule.onNodeWithContentDescription("글자 크기 키우기").assertIsDisplayed()
         val escBounds = rule.onNodeWithText("Esc").fetchSemanticsNode().boundsInRoot
-        val tmuxBounds = rule.onNodeWithContentDescription("TMUX 메뉴").fetchSemanticsNode().boundsInRoot
+        val tmuxBounds = rule.onNodeWithContentDescription("tmux 메뉴").fetchSemanticsNode().boundsInRoot
         val minusBounds = rule.onNodeWithContentDescription("글자 크기 줄이기").fetchSemanticsNode().boundsInRoot
         val plusBounds = rule.onNodeWithContentDescription("글자 크기 키우기").fetchSemanticsNode().boundsInRoot
         val keyboardBounds = rule.onNodeWithContentDescription("키보드").fetchSemanticsNode().boundsInRoot
@@ -465,7 +465,7 @@ class EndToEndUiTest {
         assertEquals("a pane-interior drag must not send tmux commands", beforeScrollDrag,
             File(logPath).readText(Charsets.UTF_8))
 
-        rule.onNodeWithContentDescription("TMUX 메뉴").performClick()
+        rule.onNodeWithContentDescription("tmux 메뉴").performClick()
         assertTrue(waitUntil { rule.onAllNodesWithText("터치로 제어하기").fetchSemanticsNodes().isNotEmpty() })
         assertEquals(0, rule.onAllNodesWithText("터미널 화면에서 한 손가락으로 드래그").fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodesWithText("한 손가락 드래그 패드").fetchSemanticsNodes().size)
@@ -475,7 +475,7 @@ class EndToEndUiTest {
         rule.waitForIdle()
 
         // kill-pane is handed straight to tmux: no second app confirmation and no auto-answered y.
-        rule.onNodeWithContentDescription("TMUX 메뉴").performClick()
+        rule.onNodeWithContentDescription("tmux 메뉴").performClick()
         assertTrue(waitUntil { rule.onAllNodesWithText("터치로 제어하기").fetchSemanticsNodes().isNotEmpty() })
         rule.onNodeWithText("팬 닫기").performScrollTo().performClick()
         assertTrue("kill-pane should dismiss the sheet without an app confirmation", waitUntil {
@@ -493,7 +493,7 @@ class EndToEndUiTest {
         assertFalse("the app must not auto-confirm tmux's own prompt", killHex.contains("027879"))
 
         // Copy mode: opened from the menu, then controlled entirely with the touch palette.
-        rule.onNodeWithContentDescription("TMUX 메뉴").performClick()
+        rule.onNodeWithContentDescription("tmux 메뉴").performClick()
         assertTrue(waitUntil { rule.onAllNodesWithText("터치로 제어하기").fetchSemanticsNodes().isNotEmpty() })
         rule.onNodeWithText("복사 모드").performScrollTo().performClick()
         assertTrue("copy palette did not appear", waitUntil { session.copyMode && rule.onAllNodesWithText("모드 종료(q)").fetchSemanticsNodes().isNotEmpty() })
