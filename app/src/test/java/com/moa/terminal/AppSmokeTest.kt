@@ -182,6 +182,44 @@ class AppSmokeTest {
     }
 
     @Test
+    fun onlyBackgroundOrInactiveTerminalTabsPostAndroidNotifications() {
+        rule.waitForIdle()
+        val vm = (rule.activity.application as MoaApplication).workspaceViewModel
+        assertTrue(vm.isActivityVisible)
+        fun session(id: String): TerminalSession = TerminalSession(
+            id = id,
+            host = HostConfig(
+                name = "Aurora Lab",
+                address = "127.0.0.1",
+                port = 26379,
+                username = "nova",
+                password = ""
+            ),
+            title = id,
+            command = "",
+            emulator = TerminalEmulator(80, 24)
+        )
+        val visibleTab = session("visible-terminal")
+        val otherTab = session("other-terminal")
+        vm.workspaceTabs.add(visibleTab)
+        vm.workspaceTabs.add(otherTab)
+        vm.selectTab(visibleTab.id)
+
+        assertFalse(vm.shouldPostAgentNotification(visibleTab))
+        assertTrue(vm.shouldPostAgentNotification(otherTab))
+
+        vm.setActivityVisible(false)
+        assertTrue(vm.shouldPostAgentNotification(visibleTab))
+
+        vm.setActivityVisible(true)
+        vm.goHome()
+        assertTrue(vm.shouldPostAgentNotification(visibleTab))
+
+        vm.closeWorkspaceTab(visibleTab)
+        vm.closeWorkspaceTab(otherTab)
+    }
+
+    @Test
     fun tailscaleHostCanBeSavedWithoutAPassword() {
         rule.waitForIdle()
         val vm = (rule.activity.application as MoaApplication).workspaceViewModel

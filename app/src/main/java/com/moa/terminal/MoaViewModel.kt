@@ -130,6 +130,22 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var activeTabId by mutableStateOf<String?>(null)
         private set
+    private var activityVisible = false
+
+    internal fun setActivityVisible(visible: Boolean) {
+        activityVisible = visible
+    }
+
+    internal val isActivityVisible: Boolean
+        get() = activityVisible
+
+    /**
+     * Suppress Android notifications only while HANTER is visible and the alert belongs to the
+     * terminal tab the user is looking at. Background apps and inactive tabs still notify.
+     */
+    internal fun shouldPostAgentNotification(session: TerminalSession): Boolean =
+        !activityVisible || activeTabId != session.id
+
     var overlay by mutableStateOf<Overlay?>(null)
         private set
     var editor by mutableStateOf<EditorState?>(null)
@@ -476,10 +492,12 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
                     else -> s.agentReasonError
                 }
             }
-            AgentNotificationCenter.notify(
-                getApplication(), session.id, session.title,
-                "Antigravity · $event", signal.reason ?: fallback
-            )
+            if (shouldPostAgentNotification(session)) {
+                AgentNotificationCenter.notify(
+                    getApplication(), session.id, session.title,
+                    "Antigravity · $event", signal.reason ?: fallback
+                )
+            }
             session.triggerAgentAlert()
             return
         }
@@ -500,10 +518,12 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
             AgentSignalKind.CLAUDE_PRE_COMPACT -> s.agentTitlePreCompact
             else -> s.agentTitleNotification
         }
-        AgentNotificationCenter.notify(
-            getApplication(), session.id, session.title,
-            "Claude Code · $event", signal.reason ?: fallback
-        )
+        if (shouldPostAgentNotification(session)) {
+            AgentNotificationCenter.notify(
+                getApplication(), session.id, session.title,
+                "Claude Code · $event", signal.reason ?: fallback
+            )
+        }
         session.triggerAgentAlert()
     }
 

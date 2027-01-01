@@ -132,6 +132,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as MoaApplication).workspaceViewModel.setActivityVisible(true)
+    }
+
+    override fun onStop() {
+        (application as MoaApplication).workspaceViewModel.setActivityVisible(false)
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
