@@ -43,9 +43,10 @@ object TerminalDefaults {
     const val MAX_FONT_SIZE_SP = 24
 }
 
-/** Terminal font size, WakeLock timeout mode, and UI language preference. */
+/** Terminal font size, WakeLock timeout mode, UI language, and opt-in tmux notification bridge. */
 data class AppSettings(
     val fontSizeSp: Int = TerminalDefaults.FONT_SIZE_SP,
     val unlimitedWakeLock: Boolean = false,
-    val languageCode: String = "" // "" = system default (ko -> KO, others -> EN), "ko", "en"
+    val languageCode: String = "", // "" = system default (ko -> KO, others -> EN), "ko", "en"
+    val tmuxNotificationBridgeEnabled: Boolean = false
 )

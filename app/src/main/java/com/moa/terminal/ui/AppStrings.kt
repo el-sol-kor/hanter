@@ -137,6 +137,13 @@ class AppStrings {
     lateinit var guideSectionTitle: String
     lateinit var guideHomeHint: String
     lateinit var guideTabsHint: String
+    lateinit var optionTmuxBridgeLabel: String
+    lateinit var optionTmuxBridgeOff: String
+    lateinit var optionTmuxBridgeOn: String
+    lateinit var optionTmuxBridgeDesc: String
+    lateinit var optionTmuxBridgeWarnTitle: String
+    lateinit var optionTmuxBridgeWarnMsg: String
+    lateinit var optionTmuxBridgeWarnConfirm: String
     lateinit var privacySectionTitle: String
     lateinit var privacyLoadFailed: String
     lateinit var connectingSsh: String
@@ -545,6 +552,13 @@ val KoreanStrings = AppStrings().apply {
         guideSectionTitle = "기능 설명"
         guideHomeHint = "왼쪽 위의 ~/ 아이콘은 스니펫과 호스트 설정을 관리하는 홈 화면으로 돌아가는 버튼입니다."
         guideTabsHint = "탭을 길게 누른 채 드래그해 휴지통에 놓으면 탭이 닫히고, 이름 바꾸기 칸에 놓으면 탭 이름을 바꿀 수 있습니다."
+        optionTmuxBridgeLabel = "tmux 알림 브리지 실행 (beta)"
+        optionTmuxBridgeOff = "끄기 (기본)"
+        optionTmuxBridgeOn = "켜기"
+        optionTmuxBridgeDesc = "기본값(끄기)에서는 원격 서버에 보조 프로세스를 실행하지 않습니다. tmux 내부에서 Antigravity(OSC 7501) 알림을 받아야 할 때만 켜세요."
+        optionTmuxBridgeWarnTitle = "tmux 알림 브리지 실행 (beta)"
+        optionTmuxBridgeWarnMsg = "OSC 7501 알림 시퀀스는 tmux를 통과하지 못합니다. 이를 우회하기 위해 이 옵션을 켜면 원격 서버에 tmux pipe-pane 보조 프로세스와 임시 FIFO가 실행됩니다.\n\n원격 서버에 보조 프로세스를 실행하는 것에 동의하고 이 옵션을 켜시겠습니까?"
+        optionTmuxBridgeWarnConfirm = "예"
         privacySectionTitle = "개인정보 처리방침"
         privacyLoadFailed = "개인정보 처리방침을 불러오지 못했습니다."
         connectingSsh = "SSH 연결 중…"
@@ -960,6 +974,13 @@ val EnglishStrings = AppStrings().apply {
         guideSectionTitle = "User Guide"
         guideHomeHint = "The ~/ icon at the top left returns to the home screen for snippets and host settings."
         guideTabsHint = "Press and hold a tab and drag it onto the trash to close it, or onto the rename target to rename it."
+        optionTmuxBridgeLabel = "tmux Notification Bridge (beta)"
+        optionTmuxBridgeOff = "Off (default)"
+        optionTmuxBridgeOn = "On"
+        optionTmuxBridgeDesc = "When Off (default), no helper process is started on the remote server. Enable only if you need Antigravity (OSC 7501) alerts inside tmux."
+        optionTmuxBridgeWarnTitle = "Enable tmux Notification Bridge (beta)"
+        optionTmuxBridgeWarnMsg = "OSC 7501 notification sequences do not pass through tmux directly. To work around this, enabling this option runs a tmux pipe-pane helper process and a temporary FIFO on the remote server.\n\nDo you want to enable this option and allow the helper process to run on the remote server?"
+        optionTmuxBridgeWarnConfirm = "Yes"
         privacySectionTitle = "Privacy Policy"
         privacyLoadFailed = "Failed to load privacy policy."
         connectingSsh = "Connecting SSH…"

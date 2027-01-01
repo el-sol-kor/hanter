@@ -286,6 +286,7 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
     // ---------------------------------------------------------------- settings
 
     fun updateSettings(newSettings: AppSettings) {
+        val prevBridgeEnabled = settings.tmuxNotificationBridgeEnabled
         settings = newSettings.copy(
             fontSizeSp = newSettings.fontSizeSp.coerceIn(
                 TerminalDefaults.MIN_FONT_SIZE_SP,
@@ -295,6 +296,18 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
         AppLocale.language = resolvedLanguage
         repository.saveSettings(settings)
         syncKeepAlive()
+        if (prevBridgeEnabled != settings.tmuxNotificationBridgeEnabled) {
+            tabs.forEach { tab ->
+                val conn = tab.connection
+                if (conn != null && tab.state == TabConnectionState.CONNECTED) {
+                    if (settings.tmuxNotificationBridgeEnabled) {
+                        conn.configureTmuxNotifications()
+                    } else {
+                        conn.disableTmuxNotifications()
+                    }
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- terminals
@@ -361,7 +374,9 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
                         session.errorMessage = null
                         session.commandSent = session.command.isNotEmpty()
                         syncKeepAlive()
-                        conn.configureTmuxNotifications()
+                        if (settings.tmuxNotificationBridgeEnabled) {
+                            conn.configureTmuxNotifications()
+                        }
                     }
                 }
 

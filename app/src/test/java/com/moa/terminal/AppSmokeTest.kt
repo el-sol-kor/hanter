@@ -124,6 +124,31 @@ class AppSmokeTest {
     }
 
     @Test
+    fun tmuxNotificationBridgeRequiresConfirmationWarningBeforeEnabling() {
+        rule.waitForIdle()
+        val vm = (rule.activity.application as MoaApplication).workspaceViewModel
+        assertEquals(false, vm.settings.tmuxNotificationBridgeEnabled)
+        rule.onNodeWithTag("privacy-policy-button").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("tmux 알림 브리지 실행 (beta)").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("option-tmux-bridge-on").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("OSC 7501", substring = true).assertIsDisplayed()
+        assertEquals(false, vm.settings.tmuxNotificationBridgeEnabled)
+        rule.onNodeWithText("취소").performClick()
+        rule.waitForIdle()
+        assertEquals(false, vm.settings.tmuxNotificationBridgeEnabled)
+        rule.onNodeWithTag("option-tmux-bridge-on").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("예").performClick()
+        rule.waitForIdle()
+        assertEquals(true, vm.settings.tmuxNotificationBridgeEnabled)
+        rule.onNodeWithTag("option-tmux-bridge-off").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(false, vm.settings.tmuxNotificationBridgeEnabled)
+    }
+
+    @Test
     fun tailscaleHostCanBeSavedWithoutAPassword() {
         rule.waitForIdle()
         val vm = (rule.activity.application as MoaApplication).workspaceViewModel

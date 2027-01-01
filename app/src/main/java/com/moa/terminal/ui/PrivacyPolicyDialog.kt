@@ -23,7 +23,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +51,7 @@ fun PrivacyPolicyDialog(vm: MoaViewModel, onDismiss: () -> Unit) {
     val s = LocalStrings.current
     val context = LocalContext.current
     val resolvedLang = vm.resolvedLanguage
+    var showTmuxBridgeWarning by remember { mutableStateOf(false) }
     val rawRes = if (resolvedLang == AppLanguage.KO) R.raw.privacy_policy else R.raw.privacy_policy_en
     val policy = remember(rawRes) {
         runCatching {
@@ -126,6 +130,29 @@ fun PrivacyPolicyDialog(vm: MoaViewModel, onDismiss: () -> Unit) {
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(s.optionWakeLockDesc, color = MoaFaint, fontSize = 11.sp, lineHeight = 16.sp)
+                            Spacer(Modifier.height(14.dp))
+                            Text(s.optionTmuxBridgeLabel, color = MoaText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OptionChip(
+                                    label = s.optionTmuxBridgeOff,
+                                    selected = !vm.settings.tmuxNotificationBridgeEnabled,
+                                    modifier = Modifier.weight(1f).testTag("option-tmux-bridge-off"),
+                                    onClick = { vm.updateSettings(vm.settings.copy(tmuxNotificationBridgeEnabled = false)) }
+                                )
+                                OptionChip(
+                                    label = s.optionTmuxBridgeOn,
+                                    selected = vm.settings.tmuxNotificationBridgeEnabled,
+                                    modifier = Modifier.weight(1f).testTag("option-tmux-bridge-on"),
+                                    onClick = {
+                                        if (!vm.settings.tmuxNotificationBridgeEnabled) {
+                                            showTmuxBridgeWarning = true
+                                        }
+                                    }
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(s.optionTmuxBridgeDesc, color = MoaFaint, fontSize = 11.sp, lineHeight = 16.sp)
                         }
                     }
 
@@ -178,6 +205,18 @@ fun PrivacyPolicyDialog(vm: MoaViewModel, onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+    if (showTmuxBridgeWarning) {
+        ConfirmDialog(
+            title = s.optionTmuxBridgeWarnTitle,
+            message = s.optionTmuxBridgeWarnMsg,
+            confirmLabel = s.optionTmuxBridgeWarnConfirm,
+            onConfirm = {
+                showTmuxBridgeWarning = false
+                vm.updateSettings(vm.settings.copy(tmuxNotificationBridgeEnabled = true))
+            },
+            onDismiss = { showTmuxBridgeWarning = false }
+        )
     }
 }
 

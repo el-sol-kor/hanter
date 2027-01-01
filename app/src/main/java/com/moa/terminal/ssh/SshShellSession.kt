@@ -52,6 +52,7 @@ class SshShellSession(
     private val writeLock = Any()
     private val notifyBridgeLock = Any()
     private var notifyBridgeStarted = false
+    private var notifyBridgeGeneration = 0L
     @Volatile private var notifyBridge: ChannelExec? = null
     @Volatile private var notifyBridgeInput: OutputStream? = null
     /** Session named by a snippet such as "tmux attach -t work"; used only for read-only queries. */
@@ -317,9 +318,10 @@ class SshShellSession(
      * watcher and reader, detach every pane attached by this bridge, and delete the FIFO.
      */
     private fun startTmuxNotificationBridge(localSession: Session, sessionName: String) {
-        synchronized(notifyBridgeLock) {
+        val gen = synchronized(notifyBridgeLock) {
             if (notifyBridgeStarted || closing) return
             notifyBridgeStarted = true
+            ++notifyBridgeGeneration
         }
         val suffix = UUID.randomUUID().toString().replace("-", "").take(8)
         val fifo = buildTmuxBridgeFifoPath(diagnosticId, suffix)
@@ -334,7 +336,7 @@ class SshShellSession(
                 stdinStream = out
                 ch.connect(2_500)
                 val cancelledWhileConnecting = synchronized(notifyBridgeLock) {
-                    if (closing) {
+                    if (closing || gen != notifyBridgeGeneration) {
                         true
                     } else {
                         notifyBridge = ch
@@ -376,6 +378,12 @@ class SshShellSession(
         }
     }
 
+    fun disableTmuxNotifications() {
+        thread(start = true, isDaemon = true, name = "moa-tmux-notify-stop-$diagnosticId") {
+            stopTmuxNotificationBridge(600L)
+        }
+    }
+
     private fun stopTmuxNotificationBridge(waitMs: Long = 600L) {
         val ch: ChannelExec?
         val stdinStream: OutputStream?
@@ -384,6 +392,8 @@ class SshShellSession(
             stdinStream = notifyBridgeInput
             notifyBridge = null
             notifyBridgeInput = null
+            notifyBridgeStarted = false
+            notifyBridgeGeneration++
         }
         if (stdinStream != null) {
             runCatching {

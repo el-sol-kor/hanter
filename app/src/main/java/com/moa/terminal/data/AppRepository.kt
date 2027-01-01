@@ -138,7 +138,8 @@ class AppRepository(context: Context) {
         fontSizeSp = prefs.getInt(KEY_FONT_SIZE, TerminalDefaults.FONT_SIZE_SP)
             .coerceIn(TerminalDefaults.MIN_FONT_SIZE_SP, TerminalDefaults.MAX_FONT_SIZE_SP),
         unlimitedWakeLock = prefs.getBoolean(KEY_UNLIMITED_WAKELOCK, false),
-        languageCode = prefs.getString(KEY_LANGUAGE, "") ?: ""
+        languageCode = prefs.getString(KEY_LANGUAGE, "") ?: "",
+        tmuxNotificationBridgeEnabled = prefs.getBoolean(KEY_TMUX_NOTIFY_BRIDGE, false)
     )
 
     fun saveSettings(settings: AppSettings) {
@@ -152,6 +153,7 @@ class AppRepository(context: Context) {
             )
             .putBoolean(KEY_UNLIMITED_WAKELOCK, settings.unlimitedWakeLock)
             .putString(KEY_LANGUAGE, settings.languageCode)
+            .putBoolean(KEY_TMUX_NOTIFY_BRIDGE, settings.tmuxNotificationBridgeEnabled)
             .apply()
     }
 
@@ -201,6 +203,7 @@ class AppRepository(context: Context) {
         private const val KEY_FONT_SIZE = "font_size_sp"
         private const val KEY_UNLIMITED_WAKELOCK = "unlimited_wakelock"
         private const val KEY_LANGUAGE = "language_code"
+        private const val KEY_TMUX_NOTIFY_BRIDGE = "tmux_notify_bridge_enabled"
         private const val KEY_HOST_PINS = "host_key_pins_v1"
     }
 }
