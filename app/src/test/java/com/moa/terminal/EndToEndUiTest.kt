@@ -83,13 +83,14 @@ class EndToEndUiTest {
     val rule = createAndroidComposeRule<MainActivity>()
 
     private lateinit var vm: MoaViewModel
+    private val port = (System.getenv("MOA_TEST_PORT") ?: "26379").toInt()
     private val host = HostConfig(
-        name = "127.0.0.1", address = "127.0.0.1", port = 2222,
+        name = "127.0.0.1", address = "127.0.0.1", port = port,
         username = "moa", password = "moa-pass-123"
     )
 
     private fun serverAvailable(): Boolean = try {
-        Socket().use { it.connect(InetSocketAddress("127.0.0.1", 2222), 350); true }
+        Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 350); true }
     } catch (_: Throwable) {
         false
     }

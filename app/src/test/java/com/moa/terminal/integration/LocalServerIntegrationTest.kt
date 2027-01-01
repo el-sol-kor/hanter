@@ -47,7 +47,7 @@ class LocalServerIntegrationTest {
     private lateinit var context: Context
     private lateinit var repository: AppRepository
     private val hostAddress = System.getenv("MOA_TEST_HOST") ?: "127.0.0.1"
-    private val port = (System.getenv("MOA_TEST_PORT") ?: "2222").toInt()
+    private val port = (System.getenv("MOA_TEST_PORT") ?: "26379").toInt()
     private val username = System.getenv("MOA_TEST_USER") ?: "moa"
     private val password = System.getenv("MOA_TEST_PASSWORD") ?: "moa-pass-123"
 
