@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
 import com.moa.terminal.data.HostConfig
 import com.moa.terminal.terminal.TerminalEmulator
 import org.junit.Assert.assertEquals
@@ -185,7 +186,7 @@ class AppSmokeTest {
     fun onlyBackgroundOrInactiveTerminalTabsPostAndroidNotifications() {
         rule.waitForIdle()
         val vm = (rule.activity.application as MoaApplication).workspaceViewModel
-        assertTrue(vm.isActivityVisible)
+        assertTrue(vm.isActivityActive)
         fun session(id: String): TerminalSession = TerminalSession(
             id = id,
             host = HostConfig(
@@ -208,15 +209,52 @@ class AppSmokeTest {
         assertFalse(vm.shouldPostAgentNotification(visibleTab))
         assertTrue(vm.shouldPostAgentNotification(otherTab))
 
-        vm.setActivityVisible(false)
+        vm.setActivityActive(false)
         assertTrue(vm.shouldPostAgentNotification(visibleTab))
 
-        vm.setActivityVisible(true)
+        vm.setActivityActive(true)
         vm.goHome()
         assertTrue(vm.shouldPostAgentNotification(visibleTab))
 
         vm.closeWorkspaceTab(visibleTab)
         vm.closeWorkspaceTab(otherTab)
+    }
+
+    @Test
+    fun pausingActivityForMultitaskingStillAllowsAgentNotifications() {
+        rule.waitForIdle()
+        val vm = (rule.activity.application as MoaApplication).workspaceViewModel
+        val session = TerminalSession(
+            id = "paused-terminal",
+            host = HostConfig(
+                name = "Aurora Lab",
+                address = "127.0.0.1",
+                port = 26379,
+                username = "nova",
+                password = ""
+            ),
+            title = "paused",
+            command = "",
+            emulator = TerminalEmulator(80, 24)
+        )
+        vm.workspaceTabs.add(session)
+        vm.selectTab(session.id)
+        assertTrue(vm.isActivityActive)
+        assertFalse(vm.shouldPostAgentNotification(session))
+
+        // STARTED keeps the Activity visible but pauses it, as multi-window/pop-up focus loss does.
+        rule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        rule.waitForIdle()
+        assertFalse(vm.isActivityActive)
+        assertTrue(vm.shouldPostAgentNotification(session))
+
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.waitForIdle()
+        assertTrue(vm.isActivityActive)
+        assertFalse(vm.shouldPostAgentNotification(session))
+
+        vm.goHome()
+        vm.closeWorkspaceTab(session)
     }
 
     @Test

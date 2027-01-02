@@ -169,6 +169,14 @@ fun TerminalScreen(vm: MoaViewModel, wide: Boolean, imeVisible: Boolean) {
     LaunchedEffect(showTmuxButton) {
         if (!showTmuxButton) tmuxOpen = false
     }
+    LaunchedEffect(active.id, active.state, tmuxStatusDetected, vm.settings.tmuxNotificationBridgeEnabled) {
+        if (active.state == TabConnectionState.CONNECTED &&
+            tmuxStatusDetected &&
+            vm.settings.tmuxNotificationBridgeEnabled
+        ) {
+            vm.ensureTmuxNotifications(active)
+        }
+    }
     var tmuxRestoreTarget by remember(active.id) { mutableStateOf<TmuxLayout?>(null) }
     var tmuxTargetDirty by remember(active.id) { mutableStateOf(false) }
     var tmuxCaptureRevision by remember(active.id) { mutableStateOf(0) }

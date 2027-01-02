@@ -130,21 +130,29 @@ class MoaViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var activeTabId by mutableStateOf<String?>(null)
         private set
-    private var activityVisible = false
+    private var activityActive = false
 
-    internal fun setActivityVisible(visible: Boolean) {
-        activityVisible = visible
+    internal fun setActivityActive(active: Boolean) {
+        activityActive = active
     }
 
-    internal val isActivityVisible: Boolean
-        get() = activityVisible
+    internal val isActivityActive: Boolean
+        get() = activityActive
 
     /**
-     * Suppress Android notifications only while HANTER is visible and the alert belongs to the
-     * terminal tab the user is looking at. Background apps and inactive tabs still notify.
+     * Suppress Android notifications only while HANTER is resumed and the alert belongs to the
+     * terminal tab the user is looking at. Background, paused (multi-window) apps, and inactive
+     * tabs still notify.
      */
     internal fun shouldPostAgentNotification(session: TerminalSession): Boolean =
-        !activityVisible || activeTabId != session.id
+        !activityActive || activeTabId != session.id
+
+    /** Start the opt-in bridge when tmux is detected even if it was typed after connecting. */
+    internal fun ensureTmuxNotifications(session: TerminalSession) {
+        if (!settings.tmuxNotificationBridgeEnabled) return
+        if (session.closing || session.state != TabConnectionState.CONNECTED) return
+        session.connection?.configureTmuxNotifications(true)
+    }
 
     var overlay by mutableStateOf<Overlay?>(null)
         private set

@@ -44,4 +44,15 @@ class TmuxNotificationBridgeTest {
         assertTrue(cmd.contains("IFS= read -r _stop"))
         assertTrue(cmd.endsWith("' _ 'work_bad' '$fifo'"))
     }
+
+    @Test
+    fun discoversOnlyTheAttachedTmuxClientNearestThisTerminal() {
+        val cmd = SshShellSession.buildTmuxClientDiscoveryCommand(114, 20)
+
+        assertTrue(cmd.contains("tmux list-clients -F '#{client_width}|#{client_height}|#{client_session}|#{client_activity}'"))
+        assertTrue(cmd.contains("awk -F'|' -v w=114 -v h=20"))
+        assertTrue(cmd.contains("d=dx*dx+dy*dy"))
+        assertTrue(cmd.contains("d<best || (d==best && \$4+0>age)"))
+        assertFalse(cmd.contains("list-panes"))
+    }
 }

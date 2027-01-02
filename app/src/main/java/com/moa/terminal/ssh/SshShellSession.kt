@@ -287,11 +287,20 @@ class SshShellSession(
      * inherited there. This runs on a separate exec channel and never touches terminal input.
      */
     fun configureTmuxNotifications() {
+        configureTmuxNotifications(tmuxSessionHint != null)
+    }
+
+    /**
+     * [tmuxDetected] also covers tmux started manually after the SSH connection, where no
+     * initial snippet command was available to extract a session hint from.
+     */
+    fun configureTmuxNotifications(tmuxDetected: Boolean) {
         val localSession = session
-        if (localSession == null || closing || tmuxSessionHint == null) return
+        if (localSession == null || closing || !tmuxDetected) return
         thread(start = true, isDaemon = true, name = "moa-tmux-notify-config-$diagnosticId") {
             var exec: ChannelExec? = null
             try {
+                val sessionName = tmuxSessionHint ?: findAttachedTmuxSession(localSession) ?: return@thread
                 val command = "PATH=\"\$PATH:/opt/homebrew/bin:/usr/local/bin:/opt/local/bin\"; export PATH; " +
                     "tmux set-option -g allow-passthrough all 2>/dev/null || tmux set-option -g allow-passthrough on 2>/dev/null; " +
                     "tmux set-environment -g AGY_CLI_OSC7501 on; " +
@@ -301,11 +310,38 @@ class SshShellSession(
                 val input = exec.inputStream
                 exec.connect(2_500)
                 input.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                startTmuxNotificationBridge(localSession, tmuxSessionHint!!)
+                startTmuxNotificationBridge(localSession, sessionName)
             } catch (_: Throwable) {
             } finally {
                 runCatching { exec?.disconnect() }
             }
+        }
+    }
+
+    /**
+     * Resolve the session for a tmux attached interactively (not via a snippet start command).
+     * Exec channels have no TTY/client environment, so match the attached client nearest this
+     * terminal's PTY geometry, preferring the most recently active client on a tie.
+     */
+    private fun findAttachedTmuxSession(localSession: Session): String? {
+        var exec: ChannelExec? = null
+        return try {
+            val targetCols: Int
+            val targetRows: Int
+            synchronized(stateLock) {
+                targetCols = cols
+                targetRows = rows
+            }
+            exec = localSession.openChannel("exec") as ChannelExec
+            exec.setCommand(buildTmuxClientDiscoveryCommand(targetCols, targetRows))
+            val input = exec.inputStream
+            exec.connect(2_500)
+            input.bufferedReader(Charsets.UTF_8).use { it.readLine()?.trim() }
+                ?.takeIf { it.matches(Regex("[A-Za-z0-9_.-]+")) }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { exec?.disconnect() }
         }
     }
 
@@ -580,6 +616,13 @@ class SshShellSession(
 
         internal fun buildTmuxBridgeFifoPath(diagnosticId: String, uniqueSuffix: String): String =
             "/tmp/hanter-agent-notify-${sanitizeBridgeToken(diagnosticId)}-${sanitizeBridgeToken(uniqueSuffix)}.fifo"
+
+        internal fun buildTmuxClientDiscoveryCommand(cols: Int, rows: Int): String =
+            "PATH=\"\$PATH:/opt/homebrew/bin:/usr/local/bin:/opt/local/bin\"; export PATH; " +
+                "tmux list-clients -F '#{client_width}|#{client_height}|#{client_session}|#{client_activity}' | " +
+                "awk -F'|' -v w=$cols -v h=$rows 'BEGIN{best=1e18;age=0;c=\"\"}" +
+                "{dx=\$1-w;dy=\$2-h;d=dx*dx+dy*dy;if(d<best || (d==best && \$4+0>age)){best=d;age=\$4+0;c=\$3}}" +
+                "END{if(c!=\"\") print c}'"
 
         internal fun buildTmuxBridgeCommand(sessionName: String, fifoPath: String): String {
             val safeSession = sanitizeBridgeToken(sessionName)
